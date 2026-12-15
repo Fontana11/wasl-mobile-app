@@ -139,6 +139,27 @@ class _SosEmergencyScreenState extends State<SosEmergencyScreen> {
                     icon: const Icon(Icons.person_add),
                     label: Text(s.addGuardian),
                   ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: state.egyptContacts.isEmpty
+                        ? null
+                        : () async {
+                            final ok = await EgyptEmergencyService.sendNativeSms(
+                              phone: state.egyptContacts.first.phone,
+                              isArabic: state.isArabic,
+                            );
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(ok
+                                    ? 'Test SOS SMS sent!'
+                                    : 'SMS permission required or emulator.'),
+                              ),
+                            );
+                          },
+                    icon: const Icon(Icons.sms),
+                    label: const Text('Send Test SOS SMS'),
+                  ),
                 ],
               ),
             ),

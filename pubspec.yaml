@@ -42,12 +42,14 @@ dependencies:
   flutter_background_service: ^5.0.10
   flutter_local_notifications: ^17.2.3
 
-  # Location, Calling, Torch & Haptics
+  # Location, Calling, Torch, Haptics, Pedometer & Fall Sensors
   geolocator: ^13.0.1
   url_launcher: ^6.3.1
   torch_light: ^1.1.0
   vibration: ^2.0.0
   permission_handler: ^11.3.1
+  pedometer: ^4.0.2
+  sensors_plus: ^6.1.0
 
   # Offline-First Storage & Website Sync
   shared_preferences: ^2.3.2

@@ -2,18 +2,20 @@
  * =============================================================================
  * File Name & Relative Path: wasl_flutter_app/lib/services/egypt_emergency_service.dart
  * Exact Purpose: Egyptian phone number validation (+20 10/11/12/15 & landlines),
- *   direct one-tap calling (122 Police, 123 Ambulance, 180 Fire, guardians),
- *   and Auto-SOS SMS/WhatsApp dispatch with live Google Maps GPS pin.
- * Connected Files & Dependencies: url_launcher, geolocator, wasl_models.dart.
+ *   direct one-tap calling (122/123/180 & guardians), and real native Android
+ *   SMS dispatch via MethodChannel("com.wasl.app/native_bridge") with live GPS.
+ * Connected Files & Dependencies: MainActivity.kt, url_launcher, geolocator.
  * Key Classes: EgyptEmergencyService.
  * =============================================================================
  */
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class EgyptEmergencyService {
+  static const MethodChannel _nativeChannel = MethodChannel('com.wasl.app/native_bridge');
   static final RegExp _egyptMobileRegex = RegExp(r'^(\+20|0020|0)?1[0125][0-9]{8}$');
   static final RegExp _egyptLandlineRegex = RegExp(r'^(\+20|0)?(2|3|[4-9][0-9])[0-9]{7,8}$');
 
@@ -30,6 +32,17 @@ class EgyptEmergencyService {
     return '+20$cleaned';
   }
 
+  static String buildSosMessage({
+    required double lat,
+    required double lng,
+    required bool isArabic,
+  }) {
+    final mapsUrl = 'https://maps.google.com/?q=$lat,$lng';
+    return isArabic
+        ? 'طوارئ وصل (Wasl SOS): تم رصد خطر صوتي حرج ولم أستجب. موقعي الحالي: $mapsUrl'
+        : 'Wasl SOS Emergency: Critical danger detected with no response. My live location: $mapsUrl';
+  }
+
   static Future<void> callNumber(String phone) async {
     final uri = Uri(scheme: 'tel', path: phone);
     try {
@@ -39,7 +52,7 @@ class EgyptEmergencyService {
     }
   }
 
-  static Future<void> sendSosWhatsAppAndSms({
+  static Future<bool> sendNativeSms({
     required String phone,
     required bool isArabic,
   }) async {
@@ -53,16 +66,33 @@ class EgyptEmergencyService {
       lng = pos.longitude;
     } catch (_) {}
 
-    final mapsUrl = 'https://maps.google.com/?q=$lat,$lng';
-    final msg = isArabic
-        ? 'طوارئ وصل (Wasl SOS): تم رصد خطر صوتي حرج ولم أستجب. موقعي الحالي: $mapsUrl'
-        : 'Wasl SOS Emergency: Critical danger detected with no response. My live location: $mapsUrl';
+    final msg = buildSosMessage(lat: lat, lng: lng, isArabic: isArabic);
+    final normalized = normalizeEgyptianNumber(phone);
+    try {
+      final ok = await _nativeChannel.invokeMethod<bool>('sendSms', {
+        'phone': normalized,
+        'message': msg,
+      });
+      return ok ?? false;
+    } catch (e) {
+      debugPrint('[Wasl Native SMS] $e');
+      return false;
+    }
+  }
 
+  static Future<void> sendSosWhatsAppAndSms({
+    required String phone,
+    required bool isArabic,
+  }) async {
+    final sentNative = await sendNativeSms(phone: phone, isArabic: isArabic);
+    if (sentNative) return;
+
+    final msg = buildSosMessage(lat: 30.0444, lng: 31.2357, isArabic: isArabic);
     final cleanPhone = normalizeEgyptianNumber(phone).replaceAll('+', '');
     final waUri = Uri.parse('https://wa.me/$cleanPhone?text=${Uri.encodeComponent(msg)}');
     try {
       await launchUrl(waUri, mode: LaunchMode.externalApplication);
-    } catch (e) {
+    } catch (_) {
       final smsUri = Uri(scheme: 'sms', path: phone, queryParameters: {'body': msg});
       await launchUrl(smsUri);
     }

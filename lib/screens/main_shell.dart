@@ -12,16 +12,24 @@
  */
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../services/app_state_provider.dart';
 import '../theme/wasl_theme.dart';
+import 'auth_screen.dart';
 import 'custom_sounds_screen.dart';
 import 'device_pairing_screen.dart';
+import 'devices_hub_screen.dart';
 import 'haptic_studio_screen.dart';
+import 'health_hub_screen.dart';
+import 'help_about_screen.dart';
 import 'home_dashboard_screen.dart';
+import 'permissions_manager_screen.dart';
+import 'profile_screen.dart';
 import 'quick_cards_screen.dart';
 import 'sos_emergency_screen.dart';
+import 'system_settings_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -40,8 +48,8 @@ class _MainShellState extends State<MainShell> {
 
     final pages = [
       const HomeDashboardScreen(),
+      const HealthHubScreen(),
       const DevicePairingScreen(),
-      const CustomSoundsScreen(),
       const SosEmergencyScreen(),
       _ToolsTab(state: state, strings: s),
     ];
@@ -100,11 +108,14 @@ class _MainShellState extends State<MainShell> {
           backgroundColor: WaslColors.surface,
           indicatorColor: WaslColors.electricCyan.withOpacity(0.18),
           selectedIndex: _index,
-          onDestinationSelected: (i) => setState(() => _index = i),
+          onDestinationSelected: (i) {
+            HapticFeedback.selectionClick();
+            setState(() => _index = i);
+          },
           destinations: [
             NavigationDestination(icon: const Icon(Icons.dashboard_outlined), label: s.navHome),
+            const NavigationDestination(icon: Icon(Icons.favorite_outline), label: 'Health'),
             NavigationDestination(icon: const Icon(Icons.watch_outlined), label: s.navBand),
-            NavigationDestination(icon: const Icon(Icons.graphic_eq), label: s.navSounds),
             NavigationDestination(icon: const Icon(Icons.sos), label: s.navSos),
             NavigationDestination(icon: const Icon(Icons.grid_view_rounded), label: s.navTools),
           ],
@@ -146,6 +157,76 @@ class _ToolsTab extends StatelessWidget {
             title: Text(strings.quickCards),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const QuickCardsScreen()),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ListTile(
+            tileColor: WaslColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            leading: const Icon(Icons.graphic_eq, color: WaslColors.electricCyan),
+            title: Text(strings.customSoundsTitle),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const Scaffold(body: CustomSoundsScreen())),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ListTile(
+            tileColor: WaslColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            leading: const Icon(Icons.account_circle_outlined, color: WaslColors.electricCyan),
+            title: const Text('Profile & Calibration • الملف الشخصي'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ProfileScreen()),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ListTile(
+            tileColor: WaslColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            leading: const Icon(Icons.settings_outlined, color: WaslColors.royalViolet),
+            title: const Text('System Settings • النظام'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SystemSettingsScreen()),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ListTile(
+            tileColor: WaslColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            leading: const Icon(Icons.person_outline, color: WaslColors.electricCyan),
+            title: const Text('Wasl Account & 6-Digit OTP'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AuthScreen()),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ListTile(
+            tileColor: WaslColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            leading: const Icon(Icons.devices_other, color: WaslColors.royalViolet),
+            title: const Text('Device Hub (Control / Reset / Delete)'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const DevicesHubScreen()),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ListTile(
+            tileColor: WaslColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            leading: const Icon(Icons.security, color: WaslColors.tier2Attention),
+            title: const Text('10 Granular Permissions'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PermissionsManagerScreen()),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ListTile(
+            tileColor: WaslColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            leading: const Icon(Icons.help_outline, color: WaslColors.tier2Sky),
+            title: const Text('Help Center & About'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const HelpAboutScreen()),
             ),
           ),
           const SizedBox(height: 10),

@@ -11,8 +11,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'models/wasl_models.dart';
 import 'screens/splash_screen.dart';
 import 'services/app_state_provider.dart';
+import 'services/health_activity_service.dart';
 import 'theme/wasl_theme.dart';
 
 void main() async {
@@ -20,9 +22,18 @@ void main() async {
   final appState = AppStateProvider();
   await appState.initialize();
 
+  final healthService = HealthActivityService();
+  await healthService.initialize();
+  healthService.onFallDetected = () {
+    appState.simulateDetection(SoundTier.tier1Danger);
+  };
+
   runApp(
-    ChangeNotifierProvider.value(
-      value: appState,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: appState),
+        ChangeNotifierProvider.value(value: healthService),
+      ],
       child: const WaslApp(),
     ),
   );

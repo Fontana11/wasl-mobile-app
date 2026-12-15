@@ -70,7 +70,8 @@ class AppStateProvider extends ChangeNotifier {
     ),
   ];
 
-  Timer? _micPollTimer;
+  StreamSubscription<Uint8List>? _micStreamSub;
+  final List<double> _pcmAccum = [];
   DateTime? _lastAlertTime;
   SoundTier? _lastAlertTier;
 
@@ -131,39 +132,29 @@ class AppStateProvider extends ChangeNotifier {
   Future<void> _startRealMicAmplitudeLoop() async {
     try {
       final micPerm = await Permission.microphone.request();
-      if (micPerm.isGranted) {
-        await _micRecorder.start(
-          const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: 16000, numChannels: 1),
-          path: '',
-        ).catchError((_) {});
-      }
-    } catch (_) {}
-
-    _micPollTimer = Timer.periodic(const Duration(milliseconds: 500), (_) async {
-      if (!isGuardActive || !phoneMicEnabled) return;
-      try {
-        final amp = await _micRecorder.getAmplitude();
-        if (amp.current > -120) {
-          // Convert dBFS (-60..0) to approximate dB SPL (30..105)
-          ambientDb = (amp.current + 95.0).clamp(28.0, 110.0);
-          final syntheticEnergy = math.pow(10, (amp.current / 20)).toDouble().clamp(0.001, 1.0);
-          final frame = Float32List(1600);
-          for (int i = 0; i < frame.length; i++) {
-            frame[i] = syntheticEnergy * math.sin(i * 0.2);
-          }
-          final res = aiEngine.classifyPcmWithProbs(
-            frame,
-            customSounds: customSounds,
-            source: 'Phone Mic',
-          );
-          liveProbabilities = res.probabilities;
-          if (res.event.tier != SoundTier.tier0Silence) {
-            await _dispatchWithDeduplication(res.event);
-          }
-          notifyListeners();
+      if (!micPerm.isGranted) return;
+      final stream = await _micRecorder.startStream(
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: 16000,
+          numChannels: 1,
+        ),
+      );
+      _micStreamSub = stream.listen((chunk) {
+        if (!isGuardActive || !phoneMicEnabled) return;
+        for (int i = 0; i + 1 < chunk.length; i += 2) {
+          final sample = (chunk[i] | (chunk[i + 1] << 8)).toSigned(16);
+          _pcmAccum.add(sample / 32768.0);
         }
-      } catch (_) {}
-    });
+        if (_pcmAccum.length >= 8000) {
+          final frame = Float32List.fromList(_pcmAccum.sublist(0, 8000));
+          _pcmAccum.removeRange(0, 8000);
+          processAudioFrame(frame, source: 'Phone Mic');
+        }
+      });
+    } catch (e) {
+      debugPrint('[Wasl Mic Stream] $e');
+    }
   }
 
   Future<void> _updateDailyStreak() async {
@@ -344,7 +335,7 @@ class AppStateProvider extends ChangeNotifier {
 
   @override
   void dispose() {
-    _micPollTimer?.cancel();
+    _micStreamSub?.cancel();
     _micRecorder.dispose();
     aiEngine.dispose();
     bleService.dispose();
