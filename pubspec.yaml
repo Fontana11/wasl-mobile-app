@@ -1,0 +1,66 @@
+# ==============================================================================
+# File Name & Relative Path: wasl_flutter_app/pubspec.yaml
+# Exact Purpose: Flutter package manifest, asset declarations (wasl_brain.tflite,
+#   logo.svg), and dependencies for Wasl (وصل) Deaf/Hard-of-Hearing Smart Band.
+# Connected Files & Dependencies: Consumed by Flutter build system & Dart pub.
+# Key Configurations: TFLite, BLE, DSP Audio, Background Service, GPS, Torch,
+#   Notifications, Egyptian Calling, Bilingual Google Fonts (Plus Jakarta Sans & Cairo).
+# ==============================================================================
+
+name: wasl_flutter_app
+description: Wasl (وصل) — AI-Powered Acoustic-to-Haptic Smart Band & Emergency Companion for the Deaf and Hard of Hearing.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # UI, Typography & Vector Graphics
+  google_fonts: ^6.2.1
+  flutter_svg: ^2.0.10+1
+  cupertino_icons: ^1.0.8
+
+  # State Management
+  provider: ^6.1.2
+
+  # Edge AI (TFLite) & Audio Recording
+  tflite_flutter: ^0.11.0
+  record: ^6.0.0
+
+  # Bluetooth Low Energy (BLE)
+  flutter_blue_plus: ^1.32.12
+
+  # 24/7 Background Service & Local Notifications
+  flutter_background_service: ^5.0.10
+  flutter_local_notifications: ^17.2.3
+
+  # Location, Calling, Torch & Haptics
+  geolocator: ^13.0.1
+  url_launcher: ^6.3.1
+  torch_light: ^1.1.0
+  vibration: ^2.0.0
+  permission_handler: ^11.3.1
+
+  # Offline-First Storage & Website Sync
+  shared_preferences: ^2.3.2
+  sqflite: ^2.4.0
+  path: ^1.9.0
+  http: ^1.2.2
+  intl: ^0.20.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/models/wasl_brain.tflite
+    - assets/images/logo.svg

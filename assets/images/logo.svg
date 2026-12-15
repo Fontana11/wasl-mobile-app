@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="waslGrad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#94A3B8" />
+    </linearGradient>
+    <linearGradient id="waslPulse" x1="16" y1="32" x2="48" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="50%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+  </defs>
+  <!-- Outer Wristband Ring -->
+  <rect x="6" y="6" width="52" height="52" rx="16" stroke="url(#waslGrad)" stroke-width="2.5" opacity="0.9" />
+  <!-- Sound Wave Transforming into Haptic Pulse -->
+  <path d="M16 32C19.5 32 20.5 22 24 22C27.5 22 28.5 42 32 42C35.5 42 36.5 26 40 26C43.5 26 44.5 32 48 32" stroke="url(#waslPulse)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Gentle Touch / Haptic Core Dot -->
+  <circle cx="32" cy="32" r="2.5" fill="#FFFFFF" />
+</svg>

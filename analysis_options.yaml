@@ -1,0 +1,18 @@
+# ==============================================================================
+# File Name & Relative Path: wasl_flutter_app/analysis_options.yaml
+# Exact Purpose: Dart static analyzer configuration for Wasl Flutter app.
+# Connected Files & Dependencies: Used by `flutter analyze` and IDE linter.
+# Key Configurations: Enables flutter_lints with clean null-safety checks.
+# ==============================================================================
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    prefer_const_constructors: true
+    prefer_const_literals_to_create_immutables: true
+    avoid_print: false

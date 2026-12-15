@@ -1,0 +1,25 @@
+{
+  "_header": {
+    "file": "wasl_flutter_app/AI_HANDOFF_STATE.json",
+    "purpose": "Machine-readable AI handoff state for Wasl (وصل) Flutter Mobile App.",
+    "connected_files": ["APP_MANIFEST.md", "pubspec.yaml", "lib/main.dart"]
+  },
+  "project": "wasl_flutter_app",
+  "version": "1.0.0+1",
+  "ai_model": {
+    "asset_path": "assets/models/wasl_brain.tflite",
+    "sample_rate_hz": 16000,
+    "input_shape": [1, 64, 63, 1],
+    "classes": ["tier0_silence", "tier1_danger", "tier2_attention", "tier3_normal"]
+  },
+  "ble_protocol": {
+    "commands_tx": ["T1", "T2", "T3", "T0", "FIND", "HAPTIC:<pulse>:<gap>"],
+    "packets_rx": ["BAT:<0-100>", "DIST:<cm>"]
+  },
+  "egypt_emergency": {
+    "official_numbers": ["122", "123", "180"],
+    "validation": "+20 10/11/12/15 and Egyptian landlines"
+  },
+  "github_repo": "pending_gh_auth",
+  "apk_output": "pending_flutter_sdk_on_D_drive"
+}
