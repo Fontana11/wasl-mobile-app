@@ -13,9 +13,12 @@
 
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wasl_flutter_app/main.dart';
 import 'package:wasl_flutter_app/models/wasl_models.dart';
 import 'package:wasl_flutter_app/services/ai_audio_engine.dart';
 import 'package:wasl_flutter_app/services/app_state_provider.dart';
@@ -130,5 +133,19 @@ void main() {
 
     final state = AppStateProvider();
     expect(state.egyptContacts, isEmpty);
+  });
+
+  testWidgets('11. WaslApp boots cleanly without crashing', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AppStateProvider()),
+          ChangeNotifierProvider(create: (_) => HealthActivityService()),
+        ],
+        child: const WaslApp(),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byType(MaterialApp), findsOneWidget);
   });
 }

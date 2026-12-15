@@ -52,8 +52,8 @@ class BackgroundGuardService {
     await service.configure(
       androidConfiguration: AndroidConfiguration(
         onStart: onStart,
-        autoStart: true,
-        autoStartOnBoot: true,
+        autoStart: false,
+        autoStartOnBoot: false,
         isForegroundMode: true,
         notificationChannelId: 'wasl_guard_channel',
         initialNotificationTitle: 'Wasl • وصل',
@@ -61,7 +61,6 @@ class BackgroundGuardService {
       ),
       iosConfiguration: IosConfiguration(autoStart: false),
     );
-    await service.startService();
   }
 
   static Future<void> triggerMultiSensoryAlert(

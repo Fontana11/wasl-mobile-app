@@ -1,10 +1,10 @@
 /*
  * =============================================================================
  * File Name & Relative Path: wasl_flutter_app/lib/main.dart
- * Exact Purpose: Application entry point initializing AppStateProvider,
- *   bilingual theme (Plus Jakarta Sans + Cairo), and Animated SplashScreen.
+ * Exact Purpose: Crash-proof application entry point with 4-second timeout
+ *   guards around AppStateProvider & HealthActivityService initialization.
  * Connected Files & Dependencies: provider, app_state_provider.dart,
- *   wasl_theme.dart, splash_screen.dart.
+ *   health_activity_service.dart, wasl_theme.dart, splash_screen.dart.
  * Key Widgets: WaslApp.
  * =============================================================================
  */
@@ -19,13 +19,21 @@ import 'theme/wasl_theme.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final appState = AppStateProvider();
-  await appState.initialize();
+  try {
+    await appState.initialize().timeout(const Duration(seconds: 4));
+  } catch (e) {
+    debugPrint('[Wasl Boot] AppState init timeout/error: $e');
+  }
 
   final healthService = HealthActivityService();
-  await healthService.initialize();
-  healthService.onFallDetected = () {
-    appState.triggerAutoSos();
-  };
+  try {
+    await healthService.initialize().timeout(const Duration(seconds: 4));
+    healthService.onFallDetected = () {
+      appState.triggerAutoSos();
+    };
+  } catch (e) {
+    debugPrint('[Wasl Boot] HealthService init timeout/error: $e');
+  }
 
   runApp(
     MultiProvider(
@@ -45,7 +53,7 @@ class WaslApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final isArabic = context.select<AppStateProvider, bool>((s) => s.isArabic);
     return MaterialApp(
-      title: 'Wasl • وصل',
+      title: 'Wasl',
       debugShowCheckedModeBanner: false,
       theme: WaslTheme.buildTheme(isArabic: isArabic),
       home: const SplashScreen(),

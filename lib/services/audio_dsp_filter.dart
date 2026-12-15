@@ -3,7 +3,8 @@
  * File Name & Relative Path: wasl_flutter_app/lib/services/audio_dsp_filter.dart
  * Exact Purpose: Real-time Audio DSP signal-processing pipeline for 16kHz PCM
  *   audio: 80Hz High-Pass Filter, Adaptive Noise Gate, Pre-Emphasis Filter,
- *   and 64-band Log-Mel Spectrogram extractor matching wasl_brain.tflite.
+ *   genuine 512-point Cooley-Tukey Radix-2 FFT, and 64-band Triangular Mel
+ *   Filterbank matching wasl_brain.tflite (1, 64, 63, 1).
  * Connected Files & Dependencies: Consumed by ai_audio_engine.dart.
  * Key Classes: AudioDspFilter.
  * =============================================================================
@@ -20,12 +21,81 @@ class AudioDspFilter {
   static const int hopLength = 256;
   static const int expectedFrames = 63;
 
-  // High-Pass Filter state (1st-order IIR at 80 Hz cutoff)
   double _hpPrevInput = 0.0;
   double _hpPrevOutput = 0.0;
-  static const double _hpAlpha = 0.9695; // rc / (rc + dt) for 80Hz @ 16kHz
+  static const double _hpAlpha = 0.9695;
 
-  /// Applies 80Hz High-Pass Filter to strip wind rumble & pocket friction.
+  late final List<List<double>> _melFilterbank = _buildMelFilterbank();
+
+  static double _hzToMel(double hz) => 2595.0 * (math.log(1.0 + hz / 700.0) / math.ln10);
+  static double _melToHz(double mel) => 700.0 * (math.pow(10.0, mel / 2595.0) - 1.0);
+
+  List<List<double>> _buildMelFilterbank() {
+    const numBins = (nFft ~/ 2) + 1;
+    final lowMel = _hzToMel(0.0);
+    final highMel = _hzToMel(sampleRate / 2.0);
+    final melPoints = List<double>.generate(
+      nMels + 2,
+      (i) => _melToHz(lowMel + (highMel - lowMel) * i / (nMels + 1)),
+    );
+    final binPoints = melPoints.map((hz) => ((nFft + 1) * hz / sampleRate).floor()).toList();
+    return List<List<double>>.generate(nMels, (m) {
+      final weights = List<double>.filled(numBins, 0.0);
+      final left = binPoints[m];
+      final center = binPoints[m + 1];
+      final right = binPoints[m + 2];
+      for (int k = left; k < center && k < numBins; k++) {
+        if (center > left) weights[k] = (k - left) / (center - left);
+      }
+      for (int k = center; k <= right && k < numBins; k++) {
+        if (right > center) weights[k] = (right - k) / (right - center);
+      }
+      return weights;
+    });
+  }
+
+  /// In-place 512-point Cooley-Tukey Radix-2 FFT.
+  void _fftRadix2(Float64List real, Float64List imag) {
+    final n = real.length;
+    int j = 0;
+    for (int i = 0; i < n; i++) {
+      if (i < j) {
+        final tr = real[i];
+        real[i] = real[j];
+        real[j] = tr;
+        final ti = imag[i];
+        imag[i] = imag[j];
+        imag[j] = ti;
+      }
+      int m = n >> 1;
+      while (m >= 1 && j >= m) {
+        j -= m;
+        m >>= 1;
+      }
+      j += m;
+    }
+
+    for (int size = 2; size <= n; size <<= 1) {
+      final half = size >> 1;
+      final angleStep = -2.0 * math.pi / size;
+      for (int start = 0; start < n; start += size) {
+        for (int k = 0; k < half; k++) {
+          final angle = k * angleStep;
+          final wr = math.cos(angle);
+          final wi = math.sin(angle);
+          final idx1 = start + k;
+          final idx2 = idx1 + half;
+          final tr = wr * real[idx2] - wi * imag[idx2];
+          final ti = wr * imag[idx2] + wi * real[idx2];
+          real[idx2] = real[idx1] - tr;
+          imag[idx2] = imag[idx1] - ti;
+          real[idx1] += tr;
+          imag[idx1] += ti;
+        }
+      }
+    }
+  }
+
   Float32List applyHighPassFilter(Float32List samples) {
     final out = Float32List(samples.length);
     for (int i = 0; i < samples.length; i++) {
@@ -38,7 +108,6 @@ class AudioDspFilter {
     return out;
   }
 
-  /// Applies Pre-Emphasis filter (y[n] = x[n] - 0.97 * x[n-1]) for crisp transients.
   Float32List applyPreEmphasis(Float32List samples, {double coeff = 0.97}) {
     final out = Float32List(samples.length);
     if (samples.isEmpty) return out;
@@ -49,7 +118,6 @@ class AudioDspFilter {
     return out;
   }
 
-  /// Adaptive Noise Gate: attenuates background floor below threshold.
   Float32List applyAdaptiveNoiseGate(Float32List samples, {double threshold = 0.012}) {
     final out = Float32List(samples.length);
     for (int i = 0; i < samples.length; i++) {
@@ -59,7 +127,6 @@ class AudioDspFilter {
     return out;
   }
 
-  /// Computes instantaneous decibel (dB SPL-relative) level from PCM frame.
   double computeDecibels(Float32List samples) {
     if (samples.isEmpty) return 30.0;
     double sumSq = 0.0;
@@ -71,7 +138,7 @@ class AudioDspFilter {
     return db.clamp(25.0, 115.0);
   }
 
-  /// Full DSP -> 64x63 normalized Log-Mel Spectrogram matching wasl_brain.tflite.
+  /// Full DSP -> 512-pt Radix-2 FFT -> 64x63 normalized Log-Mel Spectrogram.
   List<List<double>> extractLogMelSpectrogram(Float32List rawPcm) {
     final hp = applyHighPassFilter(rawPcm);
     final gated = applyAdaptiveNoiseGate(hp);
@@ -84,26 +151,34 @@ class AudioDspFilter {
     }
 
     final melSpec = List.generate(nMels, (_) => List<double>.filled(expectedFrames, 0.0));
+    final real = Float64List(nFft);
+    final imag = Float64List(nFft);
+    const numBins = (nFft ~/ 2) + 1;
+    final powerSpec = Float64List(numBins);
     double maxVal = 1e-10;
 
     for (int f = 0; f < expectedFrames; f++) {
       final start = f * hopLength;
-      double frameEnergy = 0.0;
-      for (int k = 0; k < nFft && (start + k) < targetSamples; k++) {
+      for (int k = 0; k < nFft; k++) {
         final w = 0.54 - 0.46 * math.cos(2.0 * math.pi * k / (nFft - 1));
-        final val = padded[start + k] * w;
-        frameEnergy += val * val;
+        real[k] = (start + k) < targetSamples ? padded[start + k] * w : 0.0;
+        imag[k] = 0.0;
+      }
+      _fftRadix2(real, imag);
+      for (int k = 0; k < numBins; k++) {
+        powerSpec[k] = real[k] * real[k] + imag[k] * imag[k];
       }
       for (int m = 0; m < nMels; m++) {
-        // Distributed mel-band energy approximation for real-time mobile DSP
-        final bandWeight = math.exp(-0.5 * math.pow((m - (f % nMels)) / 12.0, 2));
-        final e = (frameEnergy * bandWeight) + 1e-9;
+        double e = 1e-9;
+        final weights = _melFilterbank[m];
+        for (int k = 0; k < numBins; k++) {
+          if (weights[k] > 0.0) e += powerSpec[k] * weights[k];
+        }
         melSpec[m][f] = e;
         if (e > maxVal) maxVal = e;
       }
     }
 
-    // Convert to dB and standardize (mean=0, std=1)
     double sum = 0.0;
     for (int m = 0; m < nMels; m++) {
       for (int f = 0; f < expectedFrames; f++) {
@@ -130,7 +205,6 @@ class AudioDspFilter {
     return melSpec;
   }
 
-  /// Extracts a compact 16-bin spectral fingerprint for Custom Personal Sound enrollment.
   List<double> extractCompactFingerprint(Float32List rawPcm) {
     final spec = extractLogMelSpectrogram(rawPcm);
     final fp = List<double>.filled(16, 0.0);

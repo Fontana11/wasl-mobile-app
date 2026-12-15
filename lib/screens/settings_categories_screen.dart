@@ -10,6 +10,7 @@
 
 import 'package:flutter/material.dart';
 import '../theme/wasl_theme.dart';
+import 'acoustic_timeline_screen.dart';
 import 'ai_test_lab_screen.dart';
 import 'auth_screen.dart';
 import 'custom_sounds_screen.dart';
@@ -18,9 +19,11 @@ import 'haptic_alarms_screen.dart';
 import 'haptic_studio_screen.dart';
 import 'help_about_screen.dart';
 import 'lecture_mode_screen.dart';
+import 'live_transcribe_screen.dart';
 import 'permissions_manager_screen.dart';
 import 'profile_screen.dart';
 import 'quick_cards_screen.dart';
+import 'street_copilot_screen.dart';
 import 'system_settings_screen.dart';
 
 class SettingsCategoriesScreen extends StatelessWidget {
@@ -49,6 +52,9 @@ class SettingsCategoriesScreen extends StatelessWidget {
             color: WaslColors.royalViolet,
             items: [
               _NavItem('AI Live Sound Testing Lab', () => const AiTestLabScreen()),
+              _NavItem('Two-Way Live Transcribe + TTS', () => const LiveTranscribeScreen()),
+              _NavItem('Safe Street Crossing Co-Pilot', () => const StreetCopilotScreen()),
+              _NavItem('Acoustic Timeline & Hearing Dose', () => const AcousticTimelineScreen()),
               _NavItem('Custom Personal Sounds', () => const Scaffold(body: CustomSoundsScreen())),
               _NavItem('Lecture & Café Focus Mode', () => const LectureModeScreen()),
               _NavItem('Haptic DJ Studio', () => const HapticStudioScreen()),

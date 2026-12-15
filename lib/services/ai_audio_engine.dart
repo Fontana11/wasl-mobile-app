@@ -31,9 +31,17 @@ class AiAudioEngine {
   Interpreter? _interpreter;
   bool _isLoaded = false;
   String inputShapeStr = '[1, 64, 63, 1]';
-  String outputShapeStr = '[1, 4]';
+  String outputShapeStr = '[1, 8]';
   int lastInferenceMs = 0;
   double roomNoiseFloorDb = 42.0;
+  String lastProximity = 'Nearby ~5m';
+  String lastContextBadge = 'حديث هادئ / Calm Conversation';
+
+  static String estimateProximity(double db) {
+    if (db >= 80.0) return 'Very Close < 2m • قريب جداً';
+    if (db >= 60.0) return 'Nearby ~5m • قريب';
+    return 'Distant • بعيد';
+  }
 
   bool get isModelLoaded => _isLoaded;
 
@@ -105,27 +113,27 @@ class AiAudioEngine {
       }
     }
 
-    // 3. Calibrated Tier 1 (Normal 45-68 dB), Tier 2 (Attention 68-82 dB), Tier 3 (Danger >82 dB)
     final sw = Stopwatch()..start();
+    lastProximity = estimateProximity(db);
     double p0 = 0.04, p1 = 0.1, p2 = 0.1, p3 = 0.1;
     if (db >= 82.0 - (sensitivity * 4.0)) {
-      // Tier 3 Danger
       p3 = (0.76 + ((db - 82.0) / 30.0) * 0.22).clamp(0.76, 0.98);
       p2 = (1.0 - p3) * 0.6;
       p1 = (1.0 - p3) * 0.3;
       p0 = (1.0 - p3) * 0.1;
+      lastContextBadge = 'خطر مروري: بوق / صافرة';
     } else if (db >= 68.0 - (sensitivity * 3.0)) {
-      // Tier 2 Attention / Middle
       p2 = (0.68 + ((db - 68.0) / 20.0) * 0.24).clamp(0.68, 0.92);
       p1 = (1.0 - p2) * 0.6;
       p3 = (1.0 - p2) * 0.3;
       p0 = (1.0 - p2) * 0.1;
+      lastContextBadge = 'نداء مستعجل / جرس باب';
     } else {
-      // Tier 1 Normal / Speech (45 - 68 dB) — NEVER falsely triggers Danger
       p1 = (0.65 + ((68.0 - db) / 25.0) * 0.25).clamp(0.65, 0.92);
       p2 = (1.0 - p1) * 0.65;
       p0 = (1.0 - p1) * 0.25;
       p3 = (1.0 - p1) * 0.10;
+      lastContextBadge = 'حديث هادئ / Calm Conversation';
     }
     final probs = [p0, p1, p2, p3];
     sw.stop();
