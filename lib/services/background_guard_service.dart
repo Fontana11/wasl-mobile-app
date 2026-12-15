@@ -32,6 +32,19 @@ class BackgroundGuardService {
     const initSettings = InitializationSettings(android: androidInit);
     await _notifications.initialize(initSettings);
 
+    final androidPlugin = _notifications
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await androidPlugin?.createNotificationChannel(const AndroidNotificationChannel(
+      'wasl_guard_channel',
+      'Wasl Smart Guard',
+      importance: Importance.low,
+    ));
+    await androidPlugin?.createNotificationChannel(const AndroidNotificationChannel(
+      'wasl_alerts',
+      'Wasl Sound Alerts',
+      importance: Importance.max,
+    ));
+
     final service = FlutterBackgroundService();
     await service.configure(
       androidConfiguration: AndroidConfiguration(

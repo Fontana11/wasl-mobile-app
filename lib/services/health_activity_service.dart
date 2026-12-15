@@ -72,15 +72,15 @@ class HealthActivityService extends ChangeNotifier {
   UserProfile profile = const UserProfile();
 
   int todaySteps = 0;
-  int standHours = 6;
-  double sleepHours = 7.4;
+  int standHours = 0;
+  double sleepHours = 0.0;
   int? heartRateBpm;
   DateTime? hrTimestamp;
-  int bpSystolic = 118;
-  int bpDiastolic = 76;
+  int bpSystolic = 0;
+  int bpDiastolic = 0;
   int? spo2Percent;
   DateTime? spo2Timestamp;
-  int stressScore = 28;
+  int stressScore = 0;
 
   // System Settings
   String appPin = '';
@@ -91,12 +91,20 @@ class HealthActivityService extends ChangeNotifier {
   StreamSubscription<StepCount>? _stepSub;
   StreamSubscription<AccelerometerEvent>? _accelSub;
   VoidCallback? onFallDetected;
+  DateTime? _lastImpactTime;
 
   Future<void> initialize() async {
     await loadAll();
     try {
-      _stepSub = Pedometer.stepCountStream.listen((event) {
-        todaySteps = event.steps;
+      _stepSub = Pedometer.stepCountStream.listen((event) async {
+        final prefs = await SharedPreferences.getInstance();
+        final todayKey = 'wasl_pedometer_baseline_${DateTime.now().toIso8601String().substring(0, 10)}';
+        int? baseline = prefs.getInt(todayKey);
+        if (baseline == null || event.steps < baseline) {
+          baseline = event.steps;
+          await prefs.setInt(todayKey, baseline);
+        }
+        todaySteps = (event.steps - baseline).clamp(0, 200000);
         notifyListeners();
       });
     } catch (_) {}
@@ -104,7 +112,14 @@ class HealthActivityService extends ChangeNotifier {
     try {
       _accelSub = accelerometerEventStream().listen((e) {
         final gForce = math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z) / 9.81;
+        final now = DateTime.now();
         if (gForce > 2.8) {
+          _lastImpactTime = now;
+        } else if (_lastImpactTime != null &&
+            now.difference(_lastImpactTime!).inMilliseconds >= 1500 &&
+            gForce >= 0.7 &&
+            gForce <= 1.3) {
+          _lastImpactTime = null;
           onFallDetected?.call();
         }
       });
@@ -117,8 +132,8 @@ class HealthActivityService extends ChangeNotifier {
     if (profStr != null) {
       profile = UserProfile.fromJson(jsonDecode(profStr));
     }
-    bpSystolic = prefs.getInt('wasl_bp_sys') ?? 118;
-    bpDiastolic = prefs.getInt('wasl_bp_dia') ?? 76;
+    bpSystolic = prefs.getInt('wasl_bp_sys') ?? 0;
+    bpDiastolic = prefs.getInt('wasl_bp_dia') ?? 0;
     spo2Percent = prefs.getInt('wasl_spo2');
     final spo2Ts = prefs.getString('wasl_spo2_ts');
     spo2Timestamp = spo2Ts != null ? DateTime.tryParse(spo2Ts) : null;

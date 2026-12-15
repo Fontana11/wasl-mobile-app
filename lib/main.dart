@@ -11,7 +11,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'models/wasl_models.dart';
 import 'screens/splash_screen.dart';
 import 'services/app_state_provider.dart';
 import 'services/health_activity_service.dart';
@@ -25,7 +24,7 @@ void main() async {
   final healthService = HealthActivityService();
   await healthService.initialize();
   healthService.onFallDetected = () {
-    appState.simulateDetection(SoundTier.tier1Danger);
+    appState.triggerAutoSos();
   };
 
   runApp(

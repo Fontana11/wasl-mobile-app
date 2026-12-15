@@ -110,4 +110,19 @@ void main() {
     expect(health.heartRateBpm, equals(76));
     expect(health.spo2Percent, equals(99));
   });
+
+  test('10. Launcher icon, dark #05070A splash, zero-default biometrics & empty contacts', () {
+    expect(File('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml').existsSync(), isTrue);
+    final launchXml = File('android/app/src/main/res/drawable/launch_background.xml').readAsStringSync();
+    expect(launchXml, contains('#05070A'));
+
+    final health = HealthActivityService();
+    expect(health.standHours, equals(0));
+    expect(health.sleepHours, equals(0.0));
+    expect(health.bpSystolic, equals(0));
+    expect(health.stressScore, equals(0));
+
+    final state = AppStateProvider();
+    expect(state.egyptContacts, isEmpty);
+  });
 }

@@ -33,19 +33,22 @@ class EdgeGlowAlert extends StatelessWidget {
     final isDanger = latestAlert!.tier == SoundTier.tier1Danger;
     final color = isDanger ? WaslColors.tier1Danger : WaslColors.tier2Attention;
 
-    return IgnorePointer(
-      ignoring: false,
-      child: GestureDetector(
-        onDoubleTap: onDismiss,
-        child: Container(
-          decoration: isDanger
-              ? BoxDecoration(
-                  border: Border.all(color: color, width: 4),
-                )
-              : null,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: SafeArea(
+    return Stack(
+      children: [
+        if (isDanger)
+          IgnorePointer(
+            ignoring: true,
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: color, width: 4),
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.topCenter,
+          child: SafeArea(
+            child: GestureDetector(
+              onDoubleTap: onDismiss,
               child: Container(
                 margin: const EdgeInsets.only(top: 8, left: 24, right: 24),
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -73,7 +76,7 @@ class EdgeGlowAlert extends StatelessWidget {
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

@@ -20,6 +20,7 @@ import '../models/wasl_models.dart';
 
 class WaslBluetoothService {
   BluetoothDevice? _connectedDevice;
+  String _connectedDeviceName = 'Wasl';
   BluetoothCharacteristic? _txChar;
   StreamSubscription<List<ScanResult>>? _scanSub;
   Timer? _rssiTimer;
@@ -39,7 +40,7 @@ class WaslBluetoothService {
   Stream<String> get audioPacketStream => _audioPacketController.stream;
 
   bool get isConnected => _connectedDevice != null;
-  String get connectedDeviceName => _connectedDevice?.platformName ?? 'Wasl';
+  String get connectedDeviceName => _connectedDeviceName;
 
   Future<bool> requestPermissions() async {
     final statuses = await [
@@ -73,11 +74,31 @@ class WaslBluetoothService {
     }
   }
 
-  /// Scans ALL real nearby BLE devices with multi-source name resolution.
+  /// Scans ALL real nearby BLE & bonded devices with multi-source name resolution.
   Future<void> startScan() async {
     await requestPermissions();
+    try {
+      final adapterState = await FlutterBluePlus.adapterState.first;
+      if (adapterState != BluetoothAdapterState.on) {
+        await FlutterBluePlus.turnOn();
+      }
+    } catch (_) {}
+
     final found = <String, BleDeviceInfo>{};
-    _devicesController.add([]);
+    try {
+      final bonded = await FlutterBluePlus.bondedDevices;
+      for (final d in bonded) {
+        final mac = d.remoteId.str;
+        final name = d.platformName.isNotEmpty ? d.platformName : 'Bonded ($mac)';
+        found[mac] = BleDeviceInfo(
+          id: mac,
+          name: name,
+          rssi: -50,
+          isWaslDevice: name.toUpperCase().contains('WASL') || name.toUpperCase().contains('ESP32'),
+        );
+      }
+    } catch (_) {}
+    _devicesController.add(found.values.toList());
 
     await _scanSub?.cancel();
     _scanSub = FlutterBluePlus.scanResults.listen((results) {
@@ -121,6 +142,7 @@ class WaslBluetoothService {
       final device = BluetoothDevice.fromId(info.id);
       await device.connect(timeout: const Duration(seconds: 10));
       _connectedDevice = device;
+      _connectedDeviceName = info.name;
       _connectionController.add(true);
 
       device.connectionState.listen((state) {

@@ -61,15 +61,7 @@ class AppStateProvider extends ChangeNotifier {
   List<BleDeviceInfo> discoveredDevices = [];
   List<SoundAlertEvent> recentAlerts = [];
   List<CustomSoundProfile> customSounds = [];
-  List<EgyptContact> egyptContacts = [
-    const EgyptContact(
-      id: '1',
-      name: 'ماما (أمير)',
-      phone: '+201012345678',
-      relation: 'Mother',
-      isPrimary: true,
-    ),
-  ];
+  List<EgyptContact> egyptContacts = [];
 
   StreamSubscription<Uint8List>? _micStreamSub;
   final List<double> _pcmAccum = [];
@@ -306,6 +298,11 @@ class AppStateProvider extends ChangeNotifier {
     await _dispatchWithDeduplication(event);
   }
 
+  void triggerAutoSos() {
+    showAutoSosCountdown = true;
+    notifyListeners();
+  }
+
   void dismissAutoSos() {
     showAutoSosCountdown = false;
     notifyListeners();
@@ -335,7 +332,7 @@ class AppStateProvider extends ChangeNotifier {
     try {
       final res = await http
           .post(
-            Uri.parse('https://wasl-band.netlify.app/api/sync'),
+            Uri.parse('https://wasl.qzz.io/api/sync'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               'contacts': egyptContacts.map((e) => e.toJson()).toList(),
