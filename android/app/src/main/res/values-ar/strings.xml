@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+==============================================================================
+File Name & Relative Path: wasl_flutter_app/android/app/src/main/res/values-ar/strings.xml
+Exact Purpose: Arabic localized launcher app_name ("وصل") for Android.
+Connected Files & Dependencies: AndroidManifest.xml.
+==============================================================================
+-->
+<resources>
+    <string name="app_name">وصل</string>
+</resources>

@@ -1,18 +1,22 @@
 /*
  * =============================================================================
  * File Name & Relative Path: wasl_flutter_app/lib/screens/custom_sounds_screen.dart
- * Exact Purpose: Custom Personal Sound & Name Enrollment screen allowing users
- *   to record 3 short 2-second samples, extract 16-bin spectral fingerprints,
- *   and enroll personalized alerts (e.g. Mom Calling, Home Doorbell).
- * Connected Files & Dependencies: provider, app_state_provider.dart,
- *   wasl_models.dart, wasl_theme.dart, app_localizations.dart.
+ * Exact Purpose: Real Custom Personal Sound Enrollment using `record` (.wav)
+ *   and `audioplayers` for playback, delete/re-record, T1/T2 tier selection,
+ *   and spectral fingerprint extraction.
+ * Connected Files & Dependencies: provider, record, audioplayers,
+ *   path_provider, app_state_provider.dart, wasl_models.dart, wasl_theme.dart.
  * Key Widgets: CustomSoundsScreen.
  * =============================================================================
  */
 
-import 'dart:math' as math;
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:record/record.dart';
 import '../l10n/app_localizations.dart';
 import '../models/wasl_models.dart';
 import '../services/app_state_provider.dart';
@@ -27,34 +31,63 @@ class CustomSoundsScreen extends StatefulWidget {
 
 class _CustomSoundsScreenState extends State<CustomSoundsScreen> {
   final _nameController = TextEditingController();
-  int _samplesRecorded = 0;
+  final AudioRecorder _recorder = AudioRecorder();
+  final AudioPlayer _player = AudioPlayer();
+  final List<String> _samplePaths = [];
   bool _isRecording = false;
+  SoundTier _selectedTier = SoundTier.tier2Attention;
 
   Future<void> _recordSample() async {
+    if (_samplePaths.length >= 3) return;
+    final dir = await getTemporaryDirectory();
+    final path = '${dir.path}/wasl_sample_${DateTime.now().millisecondsSinceEpoch}.wav';
     setState(() => _isRecording = true);
-    await Future.delayed(const Duration(seconds: 2));
-    if (!mounted) return;
-    setState(() {
-      _isRecording = false;
-      _samplesRecorded = (_samplesRecorded + 1).clamp(0, 3);
-    });
+    try {
+      await _recorder.start(
+        const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
+        path: path,
+      );
+      await Future.delayed(const Duration(milliseconds: 2500));
+      await _recorder.stop();
+      if (mounted) {
+        setState(() {
+          _samplePaths.add(path);
+          _isRecording = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isRecording = false);
+    }
   }
 
   Future<void> _saveSound(AppStateProvider state) async {
-    if (_nameController.text.trim().isEmpty || _samplesRecorded == 0) return;
-    final rng = math.Random();
-    final fp = List.generate(16, (_) => rng.nextDouble() * 2 - 1);
-    final profile = CustomSoundProfile(
+    if (_nameController.text.trim().isEmpty || _samplePaths.isEmpty) return;
+    final bytes = await File(_samplePaths.first).readAsBytes();
+    final pcm = Float32List(16000);
+    for (int i = 0; i < pcm.length && (44 + i * 2 + 1) < bytes.length; i++) {
+      final sample = (bytes[44 + i * 2] | (bytes[44 + i * 2 + 1] << 8)).toSigned(16);
+      pcm[i] = sample / 32768.0;
+    }
+    final fp = state.aiEngine.dsp.extractCompactFingerprint(pcm);
+
+    await state.addCustomSound(CustomSoundProfile(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       nameEn: _nameController.text.trim(),
       nameAr: _nameController.text.trim(),
-      tier: SoundTier.tier2Attention,
+      tier: _selectedTier,
       spectralFingerprint: fp,
       createdAt: DateTime.now(),
-    );
-    await state.addCustomSound(profile);
+    ));
     _nameController.clear();
-    setState(() => _samplesRecorded = 0);
+    setState(() => _samplePaths.clear());
+  }
+
+  @override
+  void dispose() {
+    _recorder.dispose();
+    _player.dispose();
+    _nameController.dispose();
+    super.dispose();
   }
 
   @override
@@ -68,10 +101,8 @@ class _CustomSoundsScreenState extends State<CustomSoundsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              s.customSoundsTitle,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-            ),
+            Text(s.customSoundsTitle,
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(16),
@@ -83,8 +114,8 @@ class _CustomSoundsScreenState extends State<CustomSoundsScreen> {
                     controller: _nameController,
                     decoration: InputDecoration(
                       hintText: state.isArabic
-                          ? 'مثال: ماما بتناديني / جرس البيت'
-                          : 'e.g., Mom Calling / Home Doorbell',
+                          ? 'مثال: ماما بتناديني / جرس شقتي'
+                          : 'e.g., Mom Calling / My Doorbell',
                       filled: true,
                       fillColor: WaslColors.surfaceElevated,
                       border: OutlineInputBorder(
@@ -93,15 +124,26 @@ class _CustomSoundsScreenState extends State<CustomSoundsScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  SegmentedButton<SoundTier>(
+                    segments: const [
+                      ButtonSegment(value: SoundTier.tier1Danger, label: Text('T1 Danger')),
+                      ButtonSegment(value: SoundTier.tier2Attention, label: Text('T2 Attention')),
+                    ],
+                    selected: {_selectedTier},
+                    onSelectionChanged: (set) => setState(() => _selectedTier = set.first),
+                  ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: _isRecording ? null : _recordSample,
-                          icon: Icon(_isRecording ? Icons.mic : Icons.fiber_manual_record,
-                              color: WaslColors.tier1Danger),
-                          label: Text('${s.recordSample} ($_samplesRecorded/3)'),
+                          icon: Icon(
+                            _isRecording ? Icons.mic : Icons.fiber_manual_record,
+                            color: WaslColors.tier1Danger,
+                          ),
+                          label: Text('${s.recordSample} (${_samplePaths.length}/3)'),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -115,6 +157,25 @@ class _CustomSoundsScreenState extends State<CustomSoundsScreen> {
                       ),
                     ],
                   ),
+                  if (_samplePaths.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ...List.generate(_samplePaths.length, (i) {
+                      return Row(
+                        children: [
+                          Text('Sample ${i + 1} (.wav)'),
+                          const Spacer(),
+                          IconButton(
+                            icon: const Icon(Icons.play_arrow, color: WaslColors.electricCyan),
+                            onPressed: () => _player.play(DeviceFileSource(_samplePaths[i])),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, color: WaslColors.tier1Danger),
+                            onPressed: () => setState(() => _samplePaths.removeAt(i)),
+                          ),
+                        ],
+                      );
+                    }),
+                  ],
                 ],
               ),
             ),
@@ -133,8 +194,8 @@ class _CustomSoundsScreenState extends State<CustomSoundsScreen> {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
-                      const Text('MFCC',
-                          style: TextStyle(fontSize: 11, color: WaslColors.textSecondary)),
+                      Text(sound.tier == SoundTier.tier1Danger ? 'T1' : 'T2',
+                          style: const TextStyle(fontSize: 12, color: WaslColors.textSecondary)),
                     ],
                   ),
                 )),

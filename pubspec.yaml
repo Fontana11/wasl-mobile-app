@@ -29,9 +29,11 @@ dependencies:
   # State Management
   provider: ^6.1.2
 
-  # Edge AI (TFLite) & Audio Recording
+  # Edge AI (TFLite), Audio Recording, Playback & TTS
   tflite_flutter: ^0.11.0
   record: ^6.0.0
+  audioplayers: ^6.1.0
+  flutter_tts: ^4.2.0
 
   # Bluetooth Low Energy (BLE)
   flutter_blue_plus: ^1.32.12

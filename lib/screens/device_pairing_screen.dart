@@ -1,8 +1,9 @@
 /*
  * =============================================================================
  * File Name & Relative Path: wasl_flutter_app/lib/screens/device_pairing_screen.dart
- * Exact Purpose: WHOOP-style BLE & Classic SPP radar scanner, Pair & Connect,
- *   Find My Wasl Band locator, and Anti-Loss GPS separation alarm card.
+ * Exact Purpose: Real BLE scanner showing all nearby devices with RSSI bars,
+ *   connection-gated "Find My Wasl Band" siren + Proximity Finder Modal, and
+ *   Anti-Loss GPS separation card.
  * Connected Files & Dependencies: provider, app_state_provider.dart,
  *   wasl_theme.dart, app_localizations.dart.
  * Key Widgets: DevicePairingScreen.
@@ -28,8 +29,60 @@ class _DevicePairingScreenState extends State<DevicePairingScreen> {
   Future<void> _startScan(AppStateProvider state) async {
     setState(() => _scanning = true);
     await state.bleService.startScan();
-    await Future.delayed(const Duration(seconds: 3));
+    await Future.delayed(const Duration(seconds: 4));
     if (mounted) setState(() => _scanning = false);
+  }
+
+  void _openProximityFinder(BuildContext context, AppStateProvider state) {
+    state.bleService.sendFindSiren();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: WaslColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) {
+        return Consumer<AppStateProvider>(
+          builder: (_, s, __) {
+            final rssi = s.currentRssi;
+            final distLabel = rssi > -55
+                ? (s.isArabic ? 'قريب جداً (< 1 متر)' : 'Very Close (< 1m)')
+                : rssi > -72
+                    ? (s.isArabic ? 'قريب (~3 متر)' : 'Near (~3m)')
+                    : (s.isArabic ? 'بعيد (> 6 متر)' : 'Far (> 6m)');
+            return Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.sensors, size: 48, color: WaslColors.electricCyan),
+                  const SizedBox(height: 12),
+                  Text(distLabel,
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Text('RSSI: $rssi dBm',
+                      style: const TextStyle(color: WaslColors.textSecondary)),
+                  const SizedBox(height: 20),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      s.bleService.stopFindSiren();
+                      Navigator.pop(context);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: WaslColors.tier1Danger,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    icon: const Icon(Icons.stop),
+                    label: Text(s.isArabic ? 'إيقاف الصافرة' : 'Stop Siren'),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -43,13 +96,9 @@ class _DevicePairingScreenState extends State<DevicePairingScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              s.navBand,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-            ),
+            Text(s.navBand, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
             const SizedBox(height: 14),
 
-            // Anti-Loss Out-of-Range Alert Card
             if (state.isOutOfRangeAlert && state.lastAntiLossRecord != null)
               Container(
                 margin: const EdgeInsets.only(bottom: 14),
@@ -65,13 +114,9 @@ class _DevicePairingScreenState extends State<DevicePairingScreen> {
                       children: [
                         const Icon(Icons.location_off, color: WaslColors.tier1Danger),
                         const SizedBox(width: 8),
-                        Text(
-                          s.outOfRangeTitle,
-                          style: const TextStyle(
-                            color: WaslColors.tier1Danger,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+                        Text(s.outOfRangeTitle,
+                            style: const TextStyle(
+                                color: WaslColors.tier1Danger, fontWeight: FontWeight.w800)),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -83,7 +128,6 @@ class _DevicePairingScreenState extends State<DevicePairingScreen> {
                 ),
               ),
 
-            // Find My Band & Scan Controls
             Container(
               padding: const EdgeInsets.all(16),
               decoration: WaslTheme.glassCard(borderColor: WaslColors.borderGlow),
@@ -95,78 +139,93 @@ class _DevicePairingScreenState extends State<DevicePairingScreen> {
                       backgroundColor: WaslColors.electricCyan,
                       foregroundColor: WaslColors.obsidian,
                       minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     icon: Icon(_scanning ? Icons.radar : Icons.bluetooth_searching),
-                    label: Text(
-                      _scanning ? s.scanning : s.scanDevices,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
+                    label: Text(_scanning ? s.scanning : s.scanDevices,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
-                    onPressed: () => state.bleService.sendFindMyBand(),
+                    onPressed: state.isBandConnected
+                        ? () => _openProximityFinder(context, state)
+                        : null,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: WaslColors.royalViolet,
-                      side: const BorderSide(color: WaslColors.royalViolet),
-                      minimumSize: const Size.fromHeight(44),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(
+                        color: state.isBandConnected
+                            ? WaslColors.royalViolet
+                            : WaslColors.borderHairline,
                       ),
+                      minimumSize: const Size.fromHeight(44),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     icon: const Icon(Icons.vibration),
-                    label: Text(s.findMyBand),
+                    label: Text(state.isBandConnected
+                        ? s.findMyBand
+                        : (state.isArabic
+                            ? 'لا يوجد سوار متصل — قم بالاقتران أولاً'
+                            : 'No band connected — pair your band first')),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
 
-            // Discovered Devices List
-            ...state.discoveredDevices.map((dev) {
-              return Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
-                decoration: WaslTheme.glassCard(
-                  borderColor: dev.isWaslDevice
-                      ? WaslColors.electricCyan.withOpacity(0.5)
-                      : WaslColors.borderHairline,
+            if (state.discoveredDevices.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: WaslTheme.glassCard(),
+                child: Text(
+                  state.isArabic
+                      ? 'اضغط بحث لاكتشاف أجهزة البلوتوث القريبة.'
+                      : 'Tap Scan to discover all nearby Bluetooth devices.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: WaslColors.textSecondary),
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.watch_outlined,
-                      color: dev.isWaslDevice
-                          ? WaslColors.electricCyan
-                          : WaslColors.textSecondary,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(dev.name,
-                              style: const TextStyle(fontWeight: FontWeight.w700)),
-                          Text('${dev.id} • ${dev.rssi} dBm',
-                              style: const TextStyle(
-                                  fontSize: 11, color: WaslColors.textSecondary)),
-                        ],
+              )
+            else
+              ...state.discoveredDevices.map((dev) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: WaslTheme.glassCard(
+                    borderColor: dev.isWaslDevice
+                        ? WaslColors.electricCyan.withOpacity(0.5)
+                        : WaslColors.borderHairline,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        dev.isWaslDevice ? Icons.watch : Icons.bluetooth,
+                        color: dev.isWaslDevice
+                            ? WaslColors.electricCyan
+                            : WaslColors.textSecondary,
                       ),
-                    ),
-                    ElevatedButton(
-                      onPressed: () => state.bleService.connectToDevice(dev),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: WaslColors.surfaceElevated,
-                        foregroundColor: WaslColors.electricCyan,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(dev.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                            Text('${dev.id} • ${dev.rssi} dBm',
+                                style: const TextStyle(
+                                    fontSize: 11, color: WaslColors.textSecondary)),
+                          ],
+                        ),
                       ),
-                      child: Text(s.pairConnect),
-                    ),
-                  ],
-                ),
-              );
-            }),
+                      ElevatedButton(
+                        onPressed: () => state.bleService.connectToDevice(dev),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: WaslColors.surfaceElevated,
+                          foregroundColor: WaslColors.electricCyan,
+                        ),
+                        child: Text(s.pairConnect),
+                      ),
+                    ],
+                  ),
+                );
+              }),
           ],
         ),
       ),

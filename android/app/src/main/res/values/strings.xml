@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+==============================================================================
+File Name & Relative Path: wasl_flutter_app/android/app/src/main/res/values/strings.xml
+Exact Purpose: Default locale launcher app_name ("Wasl") for Android.
+Connected Files & Dependencies: AndroidManifest.xml, values-ar/strings.xml.
+==============================================================================
+-->
+<resources>
+    <string name="app_name">Wasl</string>
+</resources>

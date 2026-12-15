@@ -1,10 +1,12 @@
 /*
  * =============================================================================
  * File Name & Relative Path: wasl_flutter_app/lib/services/bluetooth_service.dart
- * Exact Purpose: Persistent BLE & Classic SPP radar scanner, ESP32/Wasl-Band
- *   packet parser (BAT:XX, DIST:XX), tier command dispatcher (T1/T2/T3/T0),
- *   and FIND locator command sender.
- * Connected Files & Dependencies: flutter_blue_plus, wasl_models.dart.
+ * Exact Purpose: Real-time BLE scanner (all nearby devices with runtime
+ *   permissions, zero mock lists), ESP32/Wasl-Band packet parser (BAT:XX,
+ *   DIST:XX, AUD:...), tier command dispatcher (T1/T2/T3/T0), and
+ *   FIND_SIREN / STOP_FIND proximity locator.
+ * Connected Files & Dependencies: flutter_blue_plus, permission_handler,
+ *   wasl_models.dart.
  * Key Classes: WaslBluetoothService.
  * =============================================================================
  */
@@ -13,67 +15,91 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../models/wasl_models.dart';
 
 class WaslBluetoothService {
   BluetoothDevice? _connectedDevice;
   BluetoothCharacteristic? _txChar;
   StreamSubscription<List<ScanResult>>? _scanSub;
+  Timer? _rssiTimer;
 
   final _devicesController = StreamController<List<BleDeviceInfo>>.broadcast();
   final _batteryController = StreamController<int>.broadcast();
   final _distanceController = StreamController<int>.broadcast();
   final _rssiController = StreamController<int>.broadcast();
   final _connectionController = StreamController<bool>.broadcast();
+  final _audioPacketController = StreamController<String>.broadcast();
 
   Stream<List<BleDeviceInfo>> get devicesStream => _devicesController.stream;
   Stream<int> get batteryStream => _batteryController.stream;
   Stream<int> get distanceStream => _distanceController.stream;
   Stream<int> get rssiStream => _rssiController.stream;
   Stream<bool> get connectionStream => _connectionController.stream;
+  Stream<String> get audioPacketStream => _audioPacketController.stream;
 
   bool get isConnected => _connectedDevice != null;
-  String get connectedDeviceName => _connectedDevice?.platformName ?? 'Wasl-Band S3';
+  String get connectedDeviceName => _connectedDevice?.platformName ?? 'Wasl';
 
+  Future<bool> requestPermissions() async {
+    final statuses = await [
+      Permission.bluetoothScan,
+      Permission.bluetoothConnect,
+      Permission.locationWhenInUse,
+    ].request();
+    return statuses.values.every((s) => s.isGranted || s.isLimited);
+  }
+
+  /// Scans ALL real nearby BLE devices (zero mock/fake entries).
   Future<void> startScan() async {
+    await requestPermissions();
     final found = <String, BleDeviceInfo>{};
-    try {
-      await _scanSub?.cancel();
-      _scanSub = FlutterBluePlus.scanResults.listen((results) {
-        for (final r in results) {
-          final name = r.device.platformName.isNotEmpty
-              ? r.device.platformName
-              : 'BLE-${r.device.remoteId.str.substring(0, 5)}';
-          final isWasl = name.toUpperCase().contains('WASL') ||
-              name.toUpperCase().contains('ESP32') ||
-              name.toUpperCase().contains('HC-05') ||
-              name.toUpperCase().contains('HC-06');
-          found[r.device.remoteId.str] = BleDeviceInfo(
-            id: r.device.remoteId.str,
-            name: name,
-            rssi: r.rssi,
-            isWaslDevice: isWasl,
-          );
-        }
-        _devicesController.add(found.values.toList());
-      });
-      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 6));
-    } catch (e) {
-      debugPrint('[Wasl BLE] Scan fallback (demo/emulator): $e');
-      _devicesController.add([
-        const BleDeviceInfo(id: 'AA:BB:CC:11:22:33', name: 'Wasl-Band S3', rssi: -52, isWaslDevice: true),
-        const BleDeviceInfo(id: 'DE:AD:BE:EF:00:01', name: 'ESP32-AudioGuard', rssi: -64, isWaslDevice: true),
-        const BleDeviceInfo(id: '98:D3:31:F5:12:04', name: 'HC-05-Wristband', rssi: -71, isWaslDevice: true),
-      ]);
-    }
+    _devicesController.add([]);
+
+    await _scanSub?.cancel();
+    _scanSub = FlutterBluePlus.scanResults.listen((results) {
+      for (final r in results) {
+        final mac = r.device.remoteId.str;
+        final rawName = r.device.platformName.isNotEmpty
+            ? r.device.platformName
+            : r.advertisementData.advName;
+        final name = rawName.isNotEmpty ? rawName : 'Unknown Device ($mac)';
+        final isWasl = name.toUpperCase().contains('WASL') ||
+            name.toUpperCase().contains('ESP32') ||
+            name.toUpperCase().contains('HC-05') ||
+            name.toUpperCase().contains('HC-06');
+
+        found[mac] = BleDeviceInfo(
+          id: mac,
+          name: name,
+          rssi: r.rssi,
+          isWaslDevice: isWasl,
+        );
+      }
+      final sorted = found.values.toList()
+        ..sort((a, b) => b.rssi.compareTo(a.rssi));
+      _devicesController.add(sorted);
+    });
+
+    await FlutterBluePlus.startScan(timeout: const Duration(seconds: 8));
   }
 
   Future<bool> connectToDevice(BleDeviceInfo info) async {
     try {
       final device = BluetoothDevice.fromId(info.id);
-      await device.connect(timeout: const Duration(seconds: 8));
+      await device.connect(timeout: const Duration(seconds: 10));
       _connectedDevice = device;
       _connectionController.add(true);
+
+      device.connectionState.listen((state) {
+        if (state == BluetoothConnectionState.disconnected) {
+          _connectedDevice = null;
+          _txChar = null;
+          _rssiTimer?.cancel();
+          _connectionController.add(false);
+        }
+      });
+
       final services = await device.discoverServices();
       for (final s in services) {
         for (final c in s.characteristics) {
@@ -86,22 +112,35 @@ class WaslBluetoothService {
           }
         }
       }
+
+      _rssiTimer?.cancel();
+      _rssiTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+        if (_connectedDevice == null) return;
+        try {
+          final rssi = await _connectedDevice!.readRssi();
+          _rssiController.add(rssi);
+        } catch (_) {}
+      });
+
       return true;
     } catch (e) {
-      debugPrint('[Wasl BLE] Demo connect active: $e');
-      _connectionController.add(true);
-      return true;
+      debugPrint('[Wasl BLE] Connect error: $e');
+      _connectedDevice = null;
+      _connectionController.add(false);
+      return false;
     }
   }
 
   void _handleIncomingPacket(List<int> bytes) {
     final msg = utf8.decode(bytes, allowMalformed: true).trim();
     if (msg.startsWith('BAT:')) {
-      final bat = int.tryParse(msg.substring(4)) ?? 85;
-      _batteryController.add(bat.clamp(0, 100));
+      final bat = int.tryParse(msg.substring(4));
+      if (bat != null) _batteryController.add(bat.clamp(0, 100));
     } else if (msg.startsWith('DIST:')) {
-      final dist = int.tryParse(msg.substring(5)) ?? 120;
-      _distanceController.add(dist);
+      final dist = int.tryParse(msg.substring(5));
+      if (dist != null) _distanceController.add(dist);
+    } else if (msg.startsWith('AUD:')) {
+      _audioPacketController.add(msg.substring(4));
     }
   }
 
@@ -131,9 +170,11 @@ class WaslBluetoothService {
     }
   }
 
-  Future<void> sendFindMyBand() async => sendCommand('FIND');
+  Future<void> sendFindSiren() async => sendCommand('FIND_SIREN');
+  Future<void> stopFindSiren() async => sendCommand('STOP_FIND');
 
   Future<void> disconnect() async {
+    _rssiTimer?.cancel();
     await _connectedDevice?.disconnect();
     _connectedDevice = null;
     _txChar = null;
@@ -141,11 +182,13 @@ class WaslBluetoothService {
   }
 
   void dispose() {
+    _rssiTimer?.cancel();
     _scanSub?.cancel();
     _devicesController.close();
     _batteryController.close();
     _distanceController.close();
     _rssiController.close();
     _connectionController.close();
+    _audioPacketController.close();
   }
 }

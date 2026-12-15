@@ -1,11 +1,12 @@
 /*
  * =============================================================================
  * File Name & Relative Path: wasl_flutter_app/lib/screens/home_dashboard_screen.dart
- * Exact Purpose: Main WHOOP + Oura + Apple Health biometric telemetry dashboard
- *   with live dB visualizer, circular battery & safety streak rings, Focus Mode,
- *   Obstacle Radar, Medical ID & Bedside Mode shortcuts, and recent alerts.
+ * Exact Purpose: State-driven WHOOP + Oura dashboard with zero fake metrics
+ *   when disconnected, live Phone Mic dB meter, AI status pill linking to
+ *   AiTestLabScreen, Focus Mode, Medical ID & Bedside Mode shortcuts.
  * Connected Files & Dependencies: provider, app_state_provider.dart,
- *   whoop_telemetry_ring.dart, emergency_id_modal.dart, bedside_mode_screen.dart.
+ *   whoop_telemetry_ring.dart, ai_test_lab_screen.dart,
+ *   emergency_id_modal.dart, bedside_mode_screen.dart.
  * Key Widgets: HomeDashboardScreen.
  * =============================================================================
  */
@@ -17,6 +18,7 @@ import '../models/wasl_models.dart';
 import '../services/app_state_provider.dart';
 import '../theme/wasl_theme.dart';
 import '../widgets/whoop_telemetry_ring.dart';
+import 'ai_test_lab_screen.dart';
 import 'bedside_mode_screen.dart';
 import 'emergency_id_modal.dart';
 
@@ -28,13 +30,26 @@ class HomeDashboardScreen extends StatelessWidget {
     final state = context.watch<AppStateProvider>();
     final s = AppStrings(state.isArabic);
 
+    final batText = state.isBandConnected && state.batteryLevel != null
+        ? '${state.batteryLevel}%'
+        : '--%';
+    final batProgress = state.isBandConnected && state.batteryLevel != null
+        ? state.batteryLevel! / 100.0
+        : 0.0;
+
+    final obsText = state.isBandConnected && state.obstacleDistanceCm != null
+        ? '${state.obstacleDistanceCm} cm'
+        : (state.isArabic ? 'بانتظار السوار' : 'Waiting');
+    final obsProgress = state.isBandConnected && state.obstacleDistanceCm != null
+        ? (1.0 - (state.obstacleDistanceCm! / 250.0)).clamp(0.1, 1.0)
+        : 0.0;
+
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header: Brand + Language + Medical ID + Bedside
             Row(
               children: [
                 Column(
@@ -103,7 +118,38 @@ class HomeDashboardScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
+
+            // Live AI Brain Status Pill -> Opens AI Sound Testing Lab
+            GestureDetector(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AiTestLabScreen()),
+              ),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: WaslTheme.glassCard(borderColor: WaslColors.borderGlow),
+                child: Row(
+                  children: [
+                    const Icon(Icons.psychology, color: WaslColors.electricCyan, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        state.aiEngine.isModelLoaded
+                            ? 'Wasl AI: wasl_brain.tflite Active • Tap for Lab'
+                            : 'Wasl AI: DSP Active • Tap for Test Lab',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: WaslColors.electricCyan,
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, color: WaslColors.textSecondary, size: 18),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
 
             // Hero WHOOP Telemetry Card
             Container(
@@ -117,7 +163,9 @@ class HomeDashboardScreen extends StatelessWidget {
               child: Row(
                 children: [
                   WhoopTelemetryRing(
-                    progress: state.isGuardActive ? 0.94 : 0.25,
+                    progress: state.isGuardActive
+                        ? ((state.ambientDb - 25) / 85).clamp(0.1, 1.0)
+                        : 0.0,
                     color: state.isGuardActive
                         ? WaslColors.electricCyan
                         : WaslColors.textMuted,
@@ -148,21 +196,13 @@ class HomeDashboardScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          state.isGuardActive
-                              ? s.protectionActive
-                              : s.protectionPaused,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          state.isGuardActive ? s.protectionActive : s.protectionPaused,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'wasl_brain.tflite • 16kHz DSP',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: WaslColors.electricCyan.withOpacity(0.85),
-                          ),
+                          'Phone Mic: ${state.phoneMicEnabled ? "Active" : "Off"} • Band: ${state.isBandConnected ? "Connected" : "Standby"}',
+                          style: const TextStyle(fontSize: 11, color: WaslColors.textSecondary),
                         ),
                         const SizedBox(height: 10),
                         ElevatedButton.icon(
@@ -178,10 +218,7 @@ class HomeDashboardScreen extends StatelessWidget {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          icon: Icon(
-                            state.isGuardActive ? Icons.pause : Icons.play_arrow,
-                            size: 18,
-                          ),
+                          icon: Icon(state.isGuardActive ? Icons.pause : Icons.play_arrow, size: 18),
                           label: Text(
                             state.isGuardActive
                                 ? (state.isArabic ? 'إيقاف مؤقت' : 'Pause Guard')
@@ -196,28 +233,32 @@ class HomeDashboardScreen extends StatelessWidget {
             ),
             const SizedBox(height: 14),
 
-            // 3 Telemetry Mini-Rings: Battery, Obstacle Radar, Safety Streak
+            // 3 Telemetry Mini-Rings (Zero fake metrics when disconnected)
             Row(
               children: [
                 Expanded(
                   child: _MiniMetricCard(
                     title: s.batteryLevel,
-                    value: '${state.batteryLevel}%',
-                    progress: state.batteryLevel / 100.0,
-                    color: state.batteryLevel <= 20
-                        ? WaslColors.tier1Danger
-                        : WaslColors.tier3Normal,
+                    value: batText,
+                    progress: batProgress,
+                    color: !state.isBandConnected
+                        ? WaslColors.textMuted
+                        : (state.batteryLevel ?? 100) <= 20
+                            ? WaslColors.tier1Danger
+                            : WaslColors.tier3Normal,
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: _MiniMetricCard(
                     title: s.obstacleRadar,
-                    value: '${state.obstacleDistanceCm} cm',
-                    progress: (1.0 - (state.obstacleDistanceCm / 250.0)).clamp(0.1, 1.0),
-                    color: state.obstacleDistanceCm < 60
-                        ? WaslColors.tier2Attention
-                        : WaslColors.tier2Sky,
+                    value: obsText,
+                    progress: obsProgress,
+                    color: !state.isBandConnected
+                        ? WaslColors.textMuted
+                        : (state.obstacleDistanceCm ?? 200) < 60
+                            ? WaslColors.tier2Attention
+                            : WaslColors.tier2Sky,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -225,7 +266,7 @@ class HomeDashboardScreen extends StatelessWidget {
                   child: _MiniMetricCard(
                     title: s.safeStreak,
                     value: '${state.safetyStreakDays} ${s.days}',
-                    progress: 0.85,
+                    progress: (state.safetyStreakDays / 30).clamp(0.1, 1.0),
                     color: WaslColors.royalViolet,
                   ),
                 ),
@@ -239,18 +280,15 @@ class HomeDashboardScreen extends StatelessWidget {
               decoration: WaslTheme.glassCard(),
               child: Row(
                 children: [
-                  const Icon(Icons.movie_filter_outlined,
-                      color: WaslColors.royalViolet),
+                  const Icon(Icons.movie_filter_outlined, color: WaslColors.royalViolet),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(s.focusMode,
-                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text(s.focusMode, style: const TextStyle(fontWeight: FontWeight.w700)),
                         Text(s.focusModeDesc,
-                            style: const TextStyle(
-                                fontSize: 11, color: WaslColors.textSecondary)),
+                            style: const TextStyle(fontSize: 11, color: WaslColors.textSecondary)),
                       ],
                     ),
                   ),
@@ -262,46 +300,11 @@ class HomeDashboardScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-
-            // Quick AI Tier Simulation Bar (for live demo & testing)
-            Row(
-              children: [
-                Expanded(
-                  child: _SimButton(
-                    label: 'T1 Danger',
-                    color: WaslColors.tier1Danger,
-                    onTap: () => state.simulateDetection(SoundTier.tier1Danger),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _SimButton(
-                    label: 'T2 Attention',
-                    color: WaslColors.tier2Attention,
-                    onTap: () => state.simulateDetection(SoundTier.tier2Attention),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _SimButton(
-                    label: 'T3 Normal',
-                    color: WaslColors.tier3Normal,
-                    onTap: () => state.simulateDetection(SoundTier.tier3Normal),
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 18),
 
-            // Recent Detections
             Text(
               s.recentAlerts,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: WaslColors.textPrimary,
-              ),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 10),
             if (state.recentAlerts.isEmpty)
@@ -326,18 +329,13 @@ class HomeDashboardScreen extends StatelessWidget {
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(14),
-                  decoration: WaslTheme.glassCard(
-                    borderColor: color.withOpacity(0.4),
-                  ),
+                  decoration: WaslTheme.glassCard(borderColor: color.withOpacity(0.4)),
                   child: Row(
                     children: [
                       Container(
                         width: 10,
                         height: 10,
-                        decoration: BoxDecoration(
-                          color: color,
-                          shape: BoxShape.circle,
-                        ),
+                        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -346,13 +344,8 @@ class HomeDashboardScreen extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
-                      Text(
-                        alert.source,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: WaslColors.textSecondary,
-                        ),
-                      ),
+                      Text(alert.source,
+                          style: const TextStyle(fontSize: 11, color: WaslColors.textSecondary)),
                     ],
                   ),
                 );
@@ -392,14 +385,8 @@ class _HeaderChip extends StatelessWidget {
           children: [
             Icon(icon, size: 15, color: color),
             const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            Text(label,
+                style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
           ],
         ),
       ),
@@ -434,7 +421,7 @@ class _MiniMetricCard extends StatelessWidget {
             color: color,
             centerChild: Text(
               value.split(' ').first,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
             ),
           ),
           const SizedBox(height: 8),
@@ -447,32 +434,6 @@ class _MiniMetricCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _SimButton extends StatelessWidget {
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _SimButton({
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: color,
-        side: BorderSide(color: color.withOpacity(0.5)),
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      child: Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
     );
   }
 }

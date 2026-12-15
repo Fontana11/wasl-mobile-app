@@ -2,20 +2,29 @@
  * =============================================================================
  * File Name & Relative Path: wasl_flutter_app/lib/services/ai_audio_engine.dart
  * Exact Purpose: On-device Edge AI inference engine loading wasl_brain.tflite
- *   via tflite_flutter, running 64x63 Log-Mel classification across Tier 0..3
- *   plus local Custom Personal Sound spectral matching.
+ *   via tflite_flutter, returning both classified SoundAlertEvent and live
+ *   4-class probabilities for the AI Sound Testing Lab.
  * Connected Files & Dependencies: audio_dsp_filter.dart, wasl_models.dart,
  *   assets/models/wasl_brain.tflite.
- * Key Classes: AiAudioEngine.
+ * Key Classes: AiInferenceResult, AiAudioEngine.
  * =============================================================================
  */
 
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 import '../models/wasl_models.dart';
 import 'audio_dsp_filter.dart';
+
+class AiInferenceResult {
+  final SoundAlertEvent event;
+  final List<double> probabilities; // [tier0, tier1, tier2, tier3]
+
+  const AiInferenceResult({
+    required this.event,
+    required this.probabilities,
+  });
+}
 
 class AiAudioEngine {
   final AudioDspFilter dsp = AudioDspFilter();
@@ -35,32 +44,34 @@ class AiAudioEngine {
     }
   }
 
-  /// Classifies a 1-second 16kHz PCM buffer into SoundTier + confidence.
-  SoundAlertEvent classifyPcm(
+  AiInferenceResult classifyPcmWithProbs(
     Float32List pcm, {
     List<CustomSoundProfile> customSounds = const [],
-    String source = 'AI-TFLite',
+    String source = 'Phone Mic',
   }) {
-    // 1. Check Custom Personal Sound fingerprints first
     if (customSounds.isNotEmpty) {
       final fp = dsp.extractCompactFingerprint(pcm);
       for (final profile in customSounds) {
         final sim = _cosineSimilarity(fp, profile.spectralFingerprint);
         if (sim > 0.90) {
-          return SoundAlertEvent(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-            labelEn: profile.nameEn,
-            labelAr: profile.nameAr,
-            tier: profile.tier,
-            confidence: sim.clamp(0.85, 0.99),
-            timestamp: DateTime.now(),
-            source: 'Custom-MFCC',
+          final probs = [0.02, 0.05, 0.05, 0.05];
+          probs[profile.tier.index] = sim.clamp(0.85, 0.99);
+          return AiInferenceResult(
+            event: SoundAlertEvent(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              labelEn: profile.nameEn,
+              labelAr: profile.nameAr,
+              tier: profile.tier,
+              confidence: sim.clamp(0.85, 0.99),
+              timestamp: DateTime.now(),
+              source: 'Custom-MFCC ($source)',
+            ),
+            probabilities: probs,
           );
         }
       }
     }
 
-    // 2. Run wasl_brain.tflite inference
     final logMel = dsp.extractLogMelSpectrogram(pcm);
     if (_isLoaded && _interpreter != null) {
       try {
@@ -77,31 +88,53 @@ class AiAudioEngine {
         final output = List.generate(1, (_) => List<double>.filled(4, 0.0));
         _interpreter!.run(input, output);
 
+        final probs = output[0].map((v) => v.clamp(0.0, 1.0)).toList();
         int bestIdx = 0;
         double bestScore = -1.0;
         for (int i = 0; i < 4; i++) {
-          if (output[0][i] > bestScore) {
-            bestScore = output[0][i];
+          if (probs[i] > bestScore) {
+            bestScore = probs[i];
             bestIdx = i;
           }
         }
-        return _buildEventFromTierIndex(bestIdx, bestScore.clamp(0.65, 0.99), source);
+        return AiInferenceResult(
+          event: _buildEventFromTierIndex(bestIdx, bestScore.clamp(0.55, 0.99), source),
+          probabilities: probs,
+        );
       } catch (e) {
         debugPrint('[Wasl AI] Inference error: $e');
       }
     }
 
-    // 3. Energy-based fallback if TFLite unavailable in emulator
     final db = dsp.computeDecibels(pcm);
-    if (db > 88) {
-      return _buildEventFromTierIndex(1, 0.93, source);
-    } else if (db > 72) {
-      return _buildEventFromTierIndex(2, 0.87, source);
-    } else if (db > 55) {
-      return _buildEventFromTierIndex(3, 0.82, source);
+    if (db > 86) {
+      return AiInferenceResult(
+        event: _buildEventFromTierIndex(1, 0.93, source),
+        probabilities: const [0.02, 0.93, 0.03, 0.02],
+      );
+    } else if (db > 70) {
+      return AiInferenceResult(
+        event: _buildEventFromTierIndex(2, 0.87, source),
+        probabilities: const [0.03, 0.06, 0.87, 0.04],
+      );
+    } else if (db > 54) {
+      return AiInferenceResult(
+        event: _buildEventFromTierIndex(3, 0.82, source),
+        probabilities: const [0.08, 0.04, 0.06, 0.82],
+      );
     }
-    return _buildEventFromTierIndex(0, 0.95, source);
+    return AiInferenceResult(
+      event: _buildEventFromTierIndex(0, 0.94, source),
+      probabilities: const [0.94, 0.02, 0.02, 0.02],
+    );
   }
+
+  SoundAlertEvent classifyPcm(
+    Float32List pcm, {
+    List<CustomSoundProfile> customSounds = const [],
+    String source = 'Phone Mic',
+  }) =>
+      classifyPcmWithProbs(pcm, customSounds: customSounds, source: source).event;
 
   SoundAlertEvent _buildEventFromTierIndex(int idx, double conf, String source) {
     final now = DateTime.now();
