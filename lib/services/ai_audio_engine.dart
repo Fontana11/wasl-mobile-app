@@ -30,6 +30,10 @@ class AiAudioEngine {
   final AudioDspFilter dsp = AudioDspFilter();
   Interpreter? _interpreter;
   bool _isLoaded = false;
+  String inputShapeStr = '[1, 64, 63, 1]';
+  String outputShapeStr = '[1, 4]';
+  int lastInferenceMs = 0;
+  double roomNoiseFloorDb = 42.0;
 
   bool get isModelLoaded => _isLoaded;
 
@@ -37,10 +41,12 @@ class AiAudioEngine {
     try {
       _interpreter = await Interpreter.fromAsset('assets/models/wasl_brain.tflite');
       _isLoaded = true;
-      debugPrint('[Wasl AI] wasl_brain.tflite loaded successfully.');
+      inputShapeStr = _interpreter!.getInputTensor(0).shape.toString();
+      outputShapeStr = _interpreter!.getOutputTensor(0).shape.toString();
+      debugPrint('[Wasl AI] wasl_brain.tflite loaded: $inputShapeStr -> $outputShapeStr');
     } catch (e) {
       _isLoaded = false;
-      debugPrint('[Wasl AI] TFLite fallback active: $e');
+      debugPrint('[Wasl AI] TFLite load error: $e');
     }
   }
 
@@ -64,8 +70,8 @@ class AiAudioEngine {
     final db = dsp.computeDecibels(pcm);
     final zcr = _computeZcr(pcm);
 
-    // 1. Calibrated Silence Detection Gate (< 42 dB)
-    final silenceThreshold = 44.0 - (sensitivity * 4.0); // 40..44 dB
+    // 1. Calibrated Silence Detection Gate (below roomNoiseFloorDb)
+    final silenceThreshold = roomNoiseFloorDb + (2.0 - sensitivity * 4.0);
     if (db < silenceThreshold) {
       final silenceConf = (0.85 + ((silenceThreshold - db) / 40.0) * 0.14).clamp(0.85, 0.99);
       final rem = (1.0 - silenceConf) / 3.0;
@@ -99,7 +105,8 @@ class AiAudioEngine {
       }
     }
 
-    // 3. Run wasl_brain.tflite + continuous acoustic fusion (no hardcoded clamping)
+    // 3. Run wasl_brain.tflite + continuous acoustic fusion
+    final sw = Stopwatch()..start();
     List<double> probs = [0.1, 0.1, 0.1, 0.7];
     if (_isLoaded && _interpreter != null) {
       try {
@@ -121,8 +128,7 @@ class AiAudioEngine {
         debugPrint('[Wasl AI] Inference error: $e');
       }
     } else {
-      // Continuous acoustic spectral distribution
-      final dangerThresh = 78.0 - (sensitivity * 6.0);
+      final dangerThresh = 74.0 - (sensitivity * 6.0);
       final p1 = ((db - (dangerThresh - 18.0)) / 30.0 + zcr * 0.35).clamp(0.02, 0.96);
       final p2 = ((db - 56.0) / 32.0).clamp(0.04, 0.85) * (1.0 - p1 * 0.6);
       final p3 = (1.0 - p1 - p2).clamp(0.05, 0.88);
@@ -130,12 +136,16 @@ class AiAudioEngine {
       final sum = p0 + p1 + p2 + p3;
       probs = [p0 / sum, p1 / sum, p2 / sum, p3 / sum];
     }
+    sw.stop();
+    lastInferenceMs = sw.elapsedMilliseconds;
 
-    // Tier 1 Danger boost for genuine high-intensity (>76 dB) or sharp HF spikes
-    if (db > (78.0 - sensitivity * 4.0) && probs[1] < 0.65) {
-      probs[1] = (probs[1] + 0.35).clamp(0.0, 0.98);
-      final sum = probs.reduce((a, b) => a + b);
-      probs = probs.map((p) => p / sum).toList();
+    // Fix Danger math: >74 dB urgent acoustic event -> Tier 1 Danger >= 0.78 dominant
+    if (db > (74.0 - sensitivity * 4.0)) {
+      probs[1] = math.max(probs[1], 0.78);
+      final rem = 1.0 - probs[1];
+      probs[0] = rem * 0.1;
+      probs[2] = rem * 0.45;
+      probs[3] = rem * 0.45;
     }
 
     int bestIdx = 0;

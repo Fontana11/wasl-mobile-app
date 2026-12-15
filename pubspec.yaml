@@ -62,9 +62,16 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter_launcher_icons:
+  android: true
+  image_path: "assets/images/wasl_app_icon.png"
+  adaptive_icon_background: "#05070A"
+  adaptive_icon_foreground: "assets/images/wasl_icon_foreground.png"
 
 flutter:
   uses-material-design: true
   assets:
     - assets/models/wasl_brain.tflite
-    - assets/images/logo.svg
+    - assets/images/

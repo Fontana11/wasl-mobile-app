@@ -44,11 +44,12 @@ class AiTestLabScreen extends StatelessWidget {
                     children: [
                       Text(
                         state.aiEngine.isModelLoaded
-                            ? 'wasl_brain.tflite ACTIVE'
-                            : 'DSP Spectral Fallback',
+                            ? 'TFLite Active: wasl_brain.tflite • Input ${state.aiEngine.inputShapeStr} -> Output ${state.aiEngine.outputShapeStr} • ${state.aiEngine.lastInferenceMs} ms'
+                            : 'DSP Spectral Active (${state.aiEngine.lastInferenceMs} ms)',
                         style: const TextStyle(
                           color: WaslColors.electricCyan,
                           fontWeight: FontWeight.w800,
+                          fontSize: 11,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -136,6 +137,20 @@ class AiTestLabScreen extends StatelessWidget {
                     divisions: 2,
                     activeColor: WaslColors.electricCyan,
                     onChanged: state.setAiSensitivity,
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await state.calibrateRoomSilence();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                              'Room Silence calibrated at ${state.aiEngine.roomNoiseFloorDb.round()} dB'),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.tune),
+                    label: const Text('Calibrate Room Silence (3s)'),
                   ),
                 ],
               ),

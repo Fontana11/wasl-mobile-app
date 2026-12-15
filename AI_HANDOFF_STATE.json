@@ -5,7 +5,7 @@
     "connected_files": ["APP_MANIFEST.md", "pubspec.yaml", "lib/main.dart"]
   },
   "project": "wasl_flutter_app",
-  "version": "1.6.0+4",
+  "version": "1.7.0+5",
   "ai_model": {
     "asset_path": "assets/models/wasl_brain.tflite",
     "sample_rate_hz": 16000,
@@ -21,6 +21,6 @@
     "validation": "+20 10/11/12/15 and Egyptian landlines"
   },
   "github_repo": "https://github.com/Fontana11/wasl-mobile-app",
-  "github_release": "https://github.com/Fontana11/wasl-mobile-app/releases/tag/v1.6.0",
+  "github_release": "https://github.com/Fontana11/wasl-mobile-app/releases/tag/v1.7.0",
   "apk_output": "Wasl.apk (34.0 MB, android-arm64)"
 }

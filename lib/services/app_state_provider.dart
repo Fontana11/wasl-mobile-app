@@ -242,18 +242,27 @@ class AppStateProvider extends ChangeNotifier {
     await _dispatchWithDeduplication(res.event);
   }
 
+  Future<void> calibrateRoomSilence() async {
+    aiEngine.roomNoiseFloorDb = (ambientDb + 4.0).clamp(36.0, 58.0);
+    notifyListeners();
+  }
+
   Future<void> _dispatchWithDeduplication(SoundAlertEvent event) async {
-    if (focusMode &&
-        (event.tier == SoundTier.tier2Attention ||
-            event.tier == SoundTier.tier3Normal)) {
+    // NEVER send push notifications or vibrate for Silence or Tier 3 Normal
+    if (event.tier == SoundTier.tier0Silence || event.tier == SoundTier.tier3Normal) {
       return;
     }
+    if (focusMode && event.tier == SoundTier.tier2Attention) {
+      return;
+    }
+    // Require >= 0.72 confidence and 12-second cooldown per tier
+    if (event.confidence < 0.72) return;
 
     final now = DateTime.now();
     if (_lastAlertTime != null &&
         _lastAlertTier == event.tier &&
-        now.difference(_lastAlertTime!).inMilliseconds < 2500) {
-      return; // 2.5s Smart Deduplication Window
+        now.difference(_lastAlertTime!).inSeconds < 12) {
+      return; // 12s strict anti-spam cooldown
     }
     _lastAlertTime = now;
     _lastAlertTier = event.tier;
