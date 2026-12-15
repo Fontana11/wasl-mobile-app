@@ -74,10 +74,12 @@ class HealthActivityService extends ChangeNotifier {
   int todaySteps = 0;
   int standHours = 6;
   double sleepHours = 7.4;
-  int heartRateBpm = 72;
+  int? heartRateBpm;
+  DateTime? hrTimestamp;
   int bpSystolic = 118;
   int bpDiastolic = 76;
-  int spo2Percent = 98;
+  int? spo2Percent;
+  DateTime? spo2Timestamp;
   int stressScore = 28;
 
   // System Settings
@@ -117,8 +119,12 @@ class HealthActivityService extends ChangeNotifier {
     }
     bpSystolic = prefs.getInt('wasl_bp_sys') ?? 118;
     bpDiastolic = prefs.getInt('wasl_bp_dia') ?? 76;
-    spo2Percent = prefs.getInt('wasl_spo2') ?? 98;
-    heartRateBpm = prefs.getInt('wasl_hr') ?? 72;
+    spo2Percent = prefs.getInt('wasl_spo2');
+    final spo2Ts = prefs.getString('wasl_spo2_ts');
+    spo2Timestamp = spo2Ts != null ? DateTime.tryParse(spo2Ts) : null;
+    heartRateBpm = prefs.getInt('wasl_hr');
+    final hrTs = prefs.getString('wasl_hr_ts');
+    hrTimestamp = hrTs != null ? DateTime.tryParse(hrTs) : null;
     appPin = prefs.getString('wasl_app_pin') ?? '';
     nightMode = prefs.getString('wasl_night_mode') ?? 'OLED Pure Black';
     sleepModeEnabled = prefs.getBool('wasl_sleep_mode') ?? false;
@@ -130,6 +136,24 @@ class HealthActivityService extends ChangeNotifier {
     profile = updated;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('wasl_user_profile', jsonEncode(updated.toJson()));
+    notifyListeners();
+  }
+
+  Future<void> logHeartRate(int bpm) async {
+    heartRateBpm = bpm;
+    hrTimestamp = DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('wasl_hr', bpm);
+    await prefs.setString('wasl_hr_ts', hrTimestamp!.toIso8601String());
+    notifyListeners();
+  }
+
+  Future<void> logSpo2(int pct) async {
+    spo2Percent = pct.clamp(50, 100);
+    spo2Timestamp = DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('wasl_spo2', spo2Percent!);
+    await prefs.setString('wasl_spo2_ts', spo2Timestamp!.toIso8601String());
     notifyListeners();
   }
 

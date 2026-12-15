@@ -50,7 +50,30 @@ class WaslBluetoothService {
     return statuses.values.every((s) => s.isGranted || s.isLimited);
   }
 
-  /// Scans ALL real nearby BLE devices (zero mock/fake entries).
+  /// Decodes Bluetooth SIG Company Identifiers from manufacturerData.
+  static String? decodeManufacturerName(Map<int, List<int>> mfgData, String mac) {
+    if (mfgData.isEmpty) return null;
+    final shortMac = mac.length >= 5 ? mac.substring(mac.length - 5) : mac;
+    final id = mfgData.keys.first;
+    switch (id) {
+      case 0x004C:
+        return 'Apple Device ($shortMac)';
+      case 0x038F:
+        return 'Xiaomi / Mi Band ($shortMac)';
+      case 0x0075:
+        return 'Samsung Device ($shortMac)';
+      case 0x02E5:
+        return 'Espressif / Wasl ESP32 ($shortMac)';
+      case 0x0006:
+        return 'Microsoft ($shortMac)';
+      case 0x00E0:
+        return 'Google ($shortMac)';
+      default:
+        return null;
+    }
+  }
+
+  /// Scans ALL real nearby BLE devices with multi-source name resolution.
   Future<void> startScan() async {
     await requestPermissions();
     final found = <String, BleDeviceInfo>{};
@@ -60,10 +83,14 @@ class WaslBluetoothService {
     _scanSub = FlutterBluePlus.scanResults.listen((results) {
       for (final r in results) {
         final mac = r.device.remoteId.str;
-        final rawName = r.device.platformName.isNotEmpty
-            ? r.device.platformName
-            : r.advertisementData.advName;
-        final name = rawName.isNotEmpty ? rawName : 'Unknown Device ($mac)';
+        final advName = r.advertisementData.advName;
+        final platName = r.device.platformName;
+        final decodedMfg = decodeManufacturerName(r.advertisementData.manufacturerData, mac);
+        final name = advName.isNotEmpty
+            ? advName
+            : (platName.isNotEmpty
+                ? platName
+                : (decodedMfg ?? 'Unknown Device ($mac)'));
         final isWasl = name.toUpperCase().contains('WASL') ||
             name.toUpperCase().contains('ESP32') ||
             name.toUpperCase().contains('HC-05') ||
@@ -77,7 +104,12 @@ class WaslBluetoothService {
         );
       }
       final sorted = found.values.toList()
-        ..sort((a, b) => b.rssi.compareTo(a.rssi));
+        ..sort((a, b) {
+          final aNamed = !a.name.startsWith('Unknown');
+          final bNamed = !b.name.startsWith('Unknown');
+          if (aNamed != bNamed) return aNamed ? -1 : 1;
+          return b.rssi.compareTo(a.rssi);
+        });
       _devicesController.add(sorted);
     });
 

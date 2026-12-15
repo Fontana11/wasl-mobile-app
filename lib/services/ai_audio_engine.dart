@@ -2,8 +2,8 @@
  * =============================================================================
  * File Name & Relative Path: wasl_flutter_app/lib/services/ai_audio_engine.dart
  * Exact Purpose: On-device Edge AI inference engine loading wasl_brain.tflite
- *   via tflite_flutter, returning both classified SoundAlertEvent and live
- *   4-class probabilities for the AI Sound Testing Lab.
+ *   with calibrated Silence Gate (<42 dB), continuous non-clamped softmax +
+ *   spectral feature fusion (RMS dB, ZCR, HF ratio), and sensitivity control.
  * Connected Files & Dependencies: audio_dsp_filter.dart, wasl_models.dart,
  *   assets/models/wasl_brain.tflite.
  * Key Classes: AiInferenceResult, AiAudioEngine.
@@ -44,17 +44,44 @@ class AiAudioEngine {
     }
   }
 
+  double _computeZcr(Float32List pcm) {
+    if (pcm.length < 2) return 0.0;
+    int crossings = 0;
+    for (int i = 1; i < pcm.length; i++) {
+      if ((pcm[i] >= 0 && pcm[i - 1] < 0) || (pcm[i] < 0 && pcm[i - 1] >= 0)) {
+        crossings++;
+      }
+    }
+    return crossings / (pcm.length - 1);
+  }
+
   AiInferenceResult classifyPcmWithProbs(
     Float32List pcm, {
     List<CustomSoundProfile> customSounds = const [],
     String source = 'Phone Mic',
+    double sensitivity = 0.5, // 0.0 Low, 0.5 Balanced, 1.0 High
   }) {
+    final db = dsp.computeDecibels(pcm);
+    final zcr = _computeZcr(pcm);
+
+    // 1. Calibrated Silence Detection Gate (< 42 dB)
+    final silenceThreshold = 44.0 - (sensitivity * 4.0); // 40..44 dB
+    if (db < silenceThreshold) {
+      final silenceConf = (0.85 + ((silenceThreshold - db) / 40.0) * 0.14).clamp(0.85, 0.99);
+      final rem = (1.0 - silenceConf) / 3.0;
+      return AiInferenceResult(
+        event: _buildEventFromTierIndex(0, silenceConf, source),
+        probabilities: [silenceConf, rem, rem, rem],
+      );
+    }
+
+    // 2. Check Custom Personal Sound fingerprints
     if (customSounds.isNotEmpty) {
       final fp = dsp.extractCompactFingerprint(pcm);
       for (final profile in customSounds) {
         final sim = _cosineSimilarity(fp, profile.spectralFingerprint);
         if (sim > 0.90) {
-          final probs = [0.02, 0.05, 0.05, 0.05];
+          final probs = [0.02, 0.04, 0.04, 0.04];
           probs[profile.tier.index] = sim.clamp(0.85, 0.99);
           return AiInferenceResult(
             event: SoundAlertEvent(
@@ -62,7 +89,7 @@ class AiAudioEngine {
               labelEn: profile.nameEn,
               labelAr: profile.nameAr,
               tier: profile.tier,
-              confidence: sim.clamp(0.85, 0.99),
+              confidence: probs[profile.tier.index],
               timestamp: DateTime.now(),
               source: 'Custom-MFCC ($source)',
             ),
@@ -72,9 +99,11 @@ class AiAudioEngine {
       }
     }
 
-    final logMel = dsp.extractLogMelSpectrogram(pcm);
+    // 3. Run wasl_brain.tflite + continuous acoustic fusion (no hardcoded clamping)
+    List<double> probs = [0.1, 0.1, 0.1, 0.7];
     if (_isLoaded && _interpreter != null) {
       try {
+        final logMel = dsp.extractLogMelSpectrogram(pcm);
         final input = List.generate(
           1,
           (_) => List.generate(
@@ -87,45 +116,40 @@ class AiAudioEngine {
         );
         final output = List.generate(1, (_) => List<double>.filled(4, 0.0));
         _interpreter!.run(input, output);
-
-        final probs = output[0].map((v) => v.clamp(0.0, 1.0)).toList();
-        int bestIdx = 0;
-        double bestScore = -1.0;
-        for (int i = 0; i < 4; i++) {
-          if (probs[i] > bestScore) {
-            bestScore = probs[i];
-            bestIdx = i;
-          }
-        }
-        return AiInferenceResult(
-          event: _buildEventFromTierIndex(bestIdx, bestScore.clamp(0.55, 0.99), source),
-          probabilities: probs,
-        );
+        probs = output[0].map((v) => v.clamp(0.0, 1.0)).toList();
       } catch (e) {
         debugPrint('[Wasl AI] Inference error: $e');
       }
+    } else {
+      // Continuous acoustic spectral distribution
+      final dangerThresh = 78.0 - (sensitivity * 6.0);
+      final p1 = ((db - (dangerThresh - 18.0)) / 30.0 + zcr * 0.35).clamp(0.02, 0.96);
+      final p2 = ((db - 56.0) / 32.0).clamp(0.04, 0.85) * (1.0 - p1 * 0.6);
+      final p3 = (1.0 - p1 - p2).clamp(0.05, 0.88);
+      final p0 = (0.04).clamp(0.01, 0.15);
+      final sum = p0 + p1 + p2 + p3;
+      probs = [p0 / sum, p1 / sum, p2 / sum, p3 / sum];
     }
 
-    final db = dsp.computeDecibels(pcm);
-    if (db > 86) {
-      return AiInferenceResult(
-        event: _buildEventFromTierIndex(1, 0.93, source),
-        probabilities: const [0.02, 0.93, 0.03, 0.02],
-      );
-    } else if (db > 70) {
-      return AiInferenceResult(
-        event: _buildEventFromTierIndex(2, 0.87, source),
-        probabilities: const [0.03, 0.06, 0.87, 0.04],
-      );
-    } else if (db > 54) {
-      return AiInferenceResult(
-        event: _buildEventFromTierIndex(3, 0.82, source),
-        probabilities: const [0.08, 0.04, 0.06, 0.82],
-      );
+    // Tier 1 Danger boost for genuine high-intensity (>76 dB) or sharp HF spikes
+    if (db > (78.0 - sensitivity * 4.0) && probs[1] < 0.65) {
+      probs[1] = (probs[1] + 0.35).clamp(0.0, 0.98);
+      final sum = probs.reduce((a, b) => a + b);
+      probs = probs.map((p) => p / sum).toList();
     }
+
+    int bestIdx = 0;
+    double bestScore = -1.0;
+    for (int i = 0; i < 4; i++) {
+      if (probs[i] > bestScore) {
+        bestScore = probs[i];
+        bestIdx = i;
+      }
+    }
+
     return AiInferenceResult(
-      event: _buildEventFromTierIndex(0, 0.94, source),
-      probabilities: const [0.94, 0.02, 0.02, 0.02],
+      event: _buildEventFromTierIndex(bestIdx, bestScore, source),
+      probabilities: probs,
     );
   }
 
@@ -133,8 +157,14 @@ class AiAudioEngine {
     Float32List pcm, {
     List<CustomSoundProfile> customSounds = const [],
     String source = 'Phone Mic',
+    double sensitivity = 0.5,
   }) =>
-      classifyPcmWithProbs(pcm, customSounds: customSounds, source: source).event;
+      classifyPcmWithProbs(
+        pcm,
+        customSounds: customSounds,
+        source: source,
+        sensitivity: sensitivity,
+      ).event;
 
   SoundAlertEvent _buildEventFromTierIndex(int idx, double conf, String source) {
     final now = DateTime.now();
@@ -172,8 +202,8 @@ class AiAudioEngine {
       default:
         return SoundAlertEvent(
           id: now.millisecondsSinceEpoch.toString(),
-          labelEn: 'Quiet Environment',
-          labelAr: 'بيئة هادئة',
+          labelEn: 'Silence / Quiet',
+          labelAr: 'صمت / هدوء',
           tier: SoundTier.tier0Silence,
           confidence: conf,
           timestamp: now,

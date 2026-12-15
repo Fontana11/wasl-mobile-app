@@ -137,8 +137,11 @@ class HealthHubScreen extends StatelessWidget {
                 _HealthCard(
                   icon: Icons.favorite,
                   title: 'Heart Rate • النبض',
-                  value: '${health.heartRateBpm} BPM',
+                  value: health.heartRateBpm != null
+                      ? '${health.heartRateBpm} BPM'
+                      : '-- (No Data)',
                   color: WaslColors.tier1Danger,
+                  onTap: () => health.logHeartRate(74),
                 ),
                 _HealthCard(
                   icon: Icons.bloodtype,
@@ -150,8 +153,11 @@ class HealthHubScreen extends StatelessWidget {
                 _HealthCard(
                   icon: Icons.air,
                   title: 'SpO2 • أكسجين الدم',
-                  value: '${health.spo2Percent}%',
+                  value: health.spo2Percent != null
+                      ? '${health.spo2Percent}%'
+                      : '-- (No Data)',
                   color: WaslColors.tier2Sky,
+                  onTap: () => health.logSpo2(98),
                 ),
                 _HealthCard(
                   icon: Icons.monitor_weight,

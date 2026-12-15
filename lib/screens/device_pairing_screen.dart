@@ -25,6 +25,7 @@ class DevicePairingScreen extends StatefulWidget {
 
 class _DevicePairingScreenState extends State<DevicePairingScreen> {
   bool _scanning = false;
+  bool _showNamedOnly = true;
 
   Future<void> _startScan(AppStateProvider state) async {
     setState(() => _scanning = true);
@@ -170,7 +171,17 @@ class _DevicePairingScreenState extends State<DevicePairingScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              title: Text(
+                state.isArabic ? 'إظهار الأجهزة المسماة فقط' : 'Show Named Devices Only',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              value: _showNamedOnly,
+              activeColor: WaslColors.electricCyan,
+              onChanged: (v) => setState(() => _showNamedOnly = v),
+            ),
+            const SizedBox(height: 8),
 
             if (state.discoveredDevices.isEmpty)
               Container(
@@ -185,7 +196,9 @@ class _DevicePairingScreenState extends State<DevicePairingScreen> {
                 ),
               )
             else
-              ...state.discoveredDevices.map((dev) {
+              ...state.discoveredDevices
+                  .where((d) => !_showNamedOnly || !d.name.startsWith('Unknown'))
+                  .map((dev) {
                 return Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(14),

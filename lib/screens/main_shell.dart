@@ -28,6 +28,7 @@ import 'home_dashboard_screen.dart';
 import 'permissions_manager_screen.dart';
 import 'profile_screen.dart';
 import 'quick_cards_screen.dart';
+import 'settings_categories_screen.dart';
 import 'sos_emergency_screen.dart';
 import 'system_settings_screen.dart';
 
@@ -51,7 +52,7 @@ class _MainShellState extends State<MainShell> {
       const HealthHubScreen(),
       const DevicePairingScreen(),
       const SosEmergencyScreen(),
-      _ToolsTab(state: state, strings: s),
+      const SettingsCategoriesScreen(),
     ];
 
     return Directionality(

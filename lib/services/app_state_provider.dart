@@ -39,9 +39,10 @@ class AppStateProvider extends ChangeNotifier {
   bool focusMode = false;
   bool bedsideStrobe = false;
 
-  // Dual-source simultaneous listening toggles
+  // Dual-source simultaneous listening toggles & AI sensitivity
   bool phoneMicEnabled = true;
   bool bandMicEnabled = true;
+  double aiSensitivity = 0.5;
 
   // Connection-gated telemetry (null when disconnected — zero fake metrics)
   int? batteryLevel;
@@ -217,6 +218,11 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAiSensitivity(double val) {
+    aiSensitivity = val.clamp(0.0, 1.0);
+    notifyListeners();
+  }
+
   void setBedsideStrobe(bool value) {
     bedsideStrobe = value;
     notifyListeners();
@@ -229,6 +235,7 @@ class AppStateProvider extends ChangeNotifier {
       pcm,
       customSounds: customSounds,
       source: source,
+      sensitivity: aiSensitivity,
     );
     liveProbabilities = res.probabilities;
     if (res.event.tier == SoundTier.tier0Silence) return;

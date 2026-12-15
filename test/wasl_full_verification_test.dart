@@ -16,9 +16,12 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wasl_flutter_app/models/wasl_models.dart';
+import 'package:wasl_flutter_app/services/ai_audio_engine.dart';
 import 'package:wasl_flutter_app/services/app_state_provider.dart';
 import 'package:wasl_flutter_app/services/audio_dsp_filter.dart';
 import 'package:wasl_flutter_app/services/auth_otp_service.dart';
+import 'package:wasl_flutter_app/services/bluetooth_service.dart';
 import 'package:wasl_flutter_app/services/egypt_emergency_service.dart';
 import 'package:wasl_flutter_app/services/health_activity_service.dart';
 
@@ -75,5 +78,36 @@ void main() {
     expect(spec.length, equals(64));
     expect(spec.first.length, equals(63));
     expect(File('assets/models/wasl_brain.tflite').existsSync(), isTrue);
+  });
+
+  test('7. Silence Gate classifies quiet audio as Silence & loud impulse as Tier 1', () {
+    final engine = AiAudioEngine();
+    final quietPcm = Float32List(16000); // all zeros -> < 42 dB
+    final quietRes = engine.classifyPcmWithProbs(quietPcm);
+    expect(quietRes.event.tier, equals(SoundTier.tier0Silence));
+    expect(quietRes.event.confidence, greaterThanOrEqualTo(0.85));
+
+    final loudPcm = Float32List.fromList(List.generate(16000, (i) => (i % 2 == 0 ? 0.9 : -0.9)));
+    final loudRes = engine.classifyPcmWithProbs(loudPcm);
+    expect(loudRes.event.tier, equals(SoundTier.tier1Danger));
+  });
+
+  test('8. Bluetooth SIG Company Identifier Decoder resolves Apple, Xiaomi & Espressif', () {
+    expect(WaslBluetoothService.decodeManufacturerName({0x004C: [1, 2]}, 'AA:BB:CC:11:22'),
+        equals('Apple Device (11:22)'));
+    expect(WaslBluetoothService.decodeManufacturerName({0x038F: [1, 2]}, 'AA:BB:CC:33:44'),
+        equals('Xiaomi / Mi Band (33:44)'));
+    expect(WaslBluetoothService.decodeManufacturerName({0x02E5: [1, 2]}, 'AA:BB:CC:55:66'),
+        equals('Espressif / Wasl ESP32 (55:66)'));
+  });
+
+  test('9. HealthActivityService defaults HR & SpO2 to null until logged', () async {
+    final health = HealthActivityService();
+    expect(health.heartRateBpm, isNull);
+    expect(health.spo2Percent, isNull);
+    await health.logHeartRate(76);
+    await health.logSpo2(99);
+    expect(health.heartRateBpm, equals(76));
+    expect(health.spo2Percent, equals(99));
   });
 }
