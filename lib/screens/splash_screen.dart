@@ -10,7 +10,6 @@
  */
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import '../theme/wasl_theme.dart';
 import 'main_shell.dart';
 
@@ -81,8 +80,10 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                     ],
                   ),
-                  padding: const EdgeInsets.all(22),
-                  child: SvgPicture.asset('assets/images/logo.svg'),
+                  padding: const EdgeInsets.all(14),
+                  child: ClipOval(
+                    child: Image.asset('assets/images/wasl_app_icon.png', fit: BoxFit.cover),
+                  ),
                 ),
                 const Positioned(
                   bottom: 12,
