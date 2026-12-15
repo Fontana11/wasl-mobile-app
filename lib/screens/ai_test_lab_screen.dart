@@ -78,19 +78,19 @@ class AiTestLabScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   _ProbBar(
-                    label: state.isArabic ? 'خطر حرج (الفئة 1)' : 'Tier 1 — Danger',
+                    label: state.isArabic ? 'صوت عادي (الفئة 1)' : 'Tier 1 — Normal',
                     value: probs.length > 1 ? probs[1] : 0.0,
-                    color: WaslColors.tier1Danger,
+                    color: WaslColors.tier3Normal,
                   ),
                   _ProbBar(
-                    label: state.isArabic ? 'تنبيه هام (الفئة 2)' : 'Tier 2 — Attention',
+                    label: state.isArabic ? 'تنبيه متوسط (الفئة 2)' : 'Tier 2 — Attention',
                     value: probs.length > 2 ? probs[2] : 0.0,
                     color: WaslColors.tier2Attention,
                   ),
                   _ProbBar(
-                    label: state.isArabic ? 'صوت عادي (الفئة 3)' : 'Tier 3 — Normal',
+                    label: state.isArabic ? 'خطر حرج (الفئة 3)' : 'Tier 3 — Danger',
                     value: probs.length > 3 ? probs[3] : 0.0,
-                    color: WaslColors.tier3Normal,
+                    color: WaslColors.tier1Danger,
                   ),
                   _ProbBar(
                     label: state.isArabic ? 'هدوء / خلفية' : 'Silence / Background',
@@ -167,9 +167,9 @@ class AiTestLabScreen extends StatelessWidget {
               children: [
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () => state.simulateDetection(SoundTier.tier1Danger),
-                    style: ElevatedButton.styleFrom(backgroundColor: WaslColors.tier1Danger),
-                    child: const Text('T1', style: TextStyle(color: Colors.white)),
+                    onPressed: () => state.simulateDetection(SoundTier.tier1Normal),
+                    style: ElevatedButton.styleFrom(backgroundColor: WaslColors.tier3Normal),
+                    child: const Text('T1', style: TextStyle(color: Colors.black)),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -183,9 +183,9 @@ class AiTestLabScreen extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () => state.simulateDetection(SoundTier.tier3Normal),
-                    style: ElevatedButton.styleFrom(backgroundColor: WaslColors.tier3Normal),
-                    child: const Text('T3', style: TextStyle(color: Colors.black)),
+                    onPressed: () => state.simulateDetection(SoundTier.tier3Danger),
+                    style: ElevatedButton.styleFrom(backgroundColor: WaslColors.tier1Danger),
+                    child: const Text('T3', style: TextStyle(color: Colors.white)),
                   ),
                 ),
               ],

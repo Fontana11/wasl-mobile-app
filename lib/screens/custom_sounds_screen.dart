@@ -127,7 +127,7 @@ class _CustomSoundsScreenState extends State<CustomSoundsScreen> {
                   const SizedBox(height: 10),
                   SegmentedButton<SoundTier>(
                     segments: const [
-                      ButtonSegment(value: SoundTier.tier1Danger, label: Text('T1 Danger')),
+                      ButtonSegment(value: SoundTier.tier3Danger, label: Text('T3 Danger')),
                       ButtonSegment(value: SoundTier.tier2Attention, label: Text('T2 Attention')),
                     ],
                     selected: {_selectedTier},
@@ -194,7 +194,7 @@ class _CustomSoundsScreenState extends State<CustomSoundsScreen> {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
-                      Text(sound.tier == SoundTier.tier1Danger ? 'T1' : 'T2',
+                      Text(sound.tier == SoundTier.tier3Danger ? 'T3' : 'T2',
                           style: const TextStyle(fontSize: 12, color: WaslColors.textSecondary)),
                     ],
                   ),

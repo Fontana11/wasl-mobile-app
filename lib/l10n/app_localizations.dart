@@ -45,10 +45,10 @@ class AppStrings {
   String get bedsideBtn => isArabic ? 'الوضع الليلي' : 'Bedside';
 
   // Tiers
-  String get tier1Title => isArabic ? 'خطر حرج (الفئة 1)' : 'Tier 1 — Danger';
-  String get tier2Title => isArabic ? 'تنبيه هام (الفئة 2)' : 'Tier 2 — Attention';
-  String get tier3Title => isArabic ? 'صوت عادي (الفئة 3)' : 'Tier 3 — Normal';
-  String get tier0Title => isArabic ? 'هدوء' : 'Silence';
+  String get tier1Title => isArabic ? 'صوت عادي (الفئة 1)' : 'Tier 1 — Normal';
+  String get tier2Title => isArabic ? 'تنبيه متوسط (الفئة 2)' : 'Tier 2 — Attention';
+  String get tier3Title => isArabic ? 'خطر حرج (الفئة 3)' : 'Tier 3 — Danger';
+  String get tier0Title => isArabic ? 'صمت وهدوء' : 'Silence';
 
   // Device Pairing & Anti-Loss
   String get scanDevices => isArabic ? 'بحث عن سوار وصل' : 'Scan for Wasl Band';

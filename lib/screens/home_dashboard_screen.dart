@@ -321,7 +321,7 @@ class HomeDashboardScreen extends StatelessWidget {
               )
             else
               ...state.recentAlerts.take(6).map((alert) {
-                final color = alert.tier == SoundTier.tier1Danger
+                final color = alert.tier == SoundTier.tier3Danger
                     ? WaslColors.tier1Danger
                     : alert.tier == SoundTier.tier2Attention
                         ? WaslColors.tier2Attention

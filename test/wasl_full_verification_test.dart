@@ -80,16 +80,22 @@ void main() {
     expect(File('assets/models/wasl_brain.tflite').existsSync(), isTrue);
   });
 
-  test('7. Silence Gate classifies quiet audio as Silence & loud impulse as Tier 1', () {
+  test('7. Silence Gate, Normal Speech (Tier 1) & Loud Siren/Horn (Tier 3 Danger)', () {
     final engine = AiAudioEngine();
-    final quietPcm = Float32List(16000); // all zeros -> < 42 dB
+    final quietPcm = Float32List(16000); // < 45 dB -> Silence
     final quietRes = engine.classifyPcmWithProbs(quietPcm);
     expect(quietRes.event.tier, equals(SoundTier.tier0Silence));
     expect(quietRes.event.confidence, greaterThanOrEqualTo(0.85));
 
+    // Normal speech (~58 dB) -> Tier 1 Normal (NOT Danger)
+    final speechPcm = Float32List.fromList(List.generate(16000, (i) => (i % 2 == 0 ? 0.025 : -0.025)));
+    final speechRes = engine.classifyPcmWithProbs(speechPcm);
+    expect(speechRes.event.tier, equals(SoundTier.tier1Normal));
+
+    // Loud siren/horn (>82 dB) -> Tier 3 Danger
     final loudPcm = Float32List.fromList(List.generate(16000, (i) => (i % 2 == 0 ? 0.9 : -0.9)));
     final loudRes = engine.classifyPcmWithProbs(loudPcm);
-    expect(loudRes.event.tier, equals(SoundTier.tier1Danger));
+    expect(loudRes.event.tier, equals(SoundTier.tier3Danger));
   });
 
   test('8. Bluetooth SIG Company Identifier Decoder resolves Apple, Xiaomi & Espressif', () {

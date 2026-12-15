@@ -240,21 +240,18 @@ class AppStateProvider extends ChangeNotifier {
   }
 
   Future<void> _dispatchWithDeduplication(SoundAlertEvent event) async {
-    // NEVER send push notifications or vibrate for Silence or Tier 3 Normal
-    if (event.tier == SoundTier.tier0Silence || event.tier == SoundTier.tier3Normal) {
+    if (event.tier == SoundTier.tier0Silence) return;
+    if (focusMode &&
+        (event.tier == SoundTier.tier1Normal || event.tier == SoundTier.tier2Attention)) {
       return;
     }
-    if (focusMode && event.tier == SoundTier.tier2Attention) {
-      return;
-    }
-    // Require >= 0.72 confidence and 12-second cooldown per tier
-    if (event.confidence < 0.72) return;
 
     final now = DateTime.now();
+    // 4-second cooldown for the same tier; immediate trigger if tier changed
     if (_lastAlertTime != null &&
         _lastAlertTier == event.tier &&
-        now.difference(_lastAlertTime!).inSeconds < 12) {
-      return; // 12s strict anti-spam cooldown
+        now.difference(_lastAlertTime!).inSeconds < 4) {
+      return;
     }
     _lastAlertTime = now;
     _lastAlertTier = event.tier;
@@ -269,7 +266,7 @@ class AppStateProvider extends ChangeNotifier {
       strobeTorch: bedsideStrobe,
     );
 
-    if (event.tier == SoundTier.tier1Danger) {
+    if (event.tier == SoundTier.tier3Danger) {
       showAutoSosCountdown = true;
     }
     notifyListeners();
@@ -279,18 +276,18 @@ class AppStateProvider extends ChangeNotifier {
     final now = DateTime.now();
     final event = SoundAlertEvent(
       id: now.millisecondsSinceEpoch.toString(),
-      labelEn: tier == SoundTier.tier1Danger
+      labelEn: tier == SoundTier.tier3Danger
           ? 'Car Horn / Siren Danger'
           : tier == SoundTier.tier2Attention
               ? 'Doorbell / Knocking'
-              : 'Ambient Speech',
-      labelAr: tier == SoundTier.tier1Danger
+              : 'Ambient Speech / Normal',
+      labelAr: tier == SoundTier.tier3Danger
           ? 'تحذير خطر: بوق سيارة / صافرة'
           : tier == SoundTier.tier2Attention
               ? 'تنبيه: جرس الباب / طرق'
               : 'صوت عادي / حديث محيط',
       tier: tier,
-      confidence: tier == SoundTier.tier1Danger ? 0.96 : 0.91,
+      confidence: tier == SoundTier.tier3Danger ? 0.96 : 0.89,
       timestamp: now,
       source: 'Hardware Test',
     );

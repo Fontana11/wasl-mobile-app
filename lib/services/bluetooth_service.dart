@@ -209,13 +209,13 @@ class WaslBluetoothService {
 
   Future<void> sendTier(SoundTier tier) async {
     switch (tier) {
-      case SoundTier.tier1Danger:
+      case SoundTier.tier1Normal:
         await sendCommand('T1');
         break;
       case SoundTier.tier2Attention:
         await sendCommand('T2');
         break;
-      case SoundTier.tier3Normal:
+      case SoundTier.tier3Danger:
         await sendCommand('T3');
         break;
       case SoundTier.tier0Silence:

@@ -30,7 +30,7 @@ class EdgeGlowAlert extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final isDanger = latestAlert!.tier == SoundTier.tier1Danger;
+    final isDanger = latestAlert!.tier == SoundTier.tier3Danger;
     final color = isDanger ? WaslColors.tier1Danger : WaslColors.tier2Attention;
 
     return Stack(

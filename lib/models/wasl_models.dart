@@ -9,7 +9,7 @@
  * =============================================================================
  */
 
-enum SoundTier { tier0Silence, tier1Danger, tier2Attention, tier3Normal }
+enum SoundTier { tier0Silence, tier1Normal, tier2Attention, tier3Danger }
 
 enum AudioInputMode { wristbandStream, phoneMicGuard }
 

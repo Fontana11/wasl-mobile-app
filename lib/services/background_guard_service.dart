@@ -40,23 +40,28 @@ class BackgroundGuardService {
       importance: Importance.low,
     ));
     await androidPlugin?.createNotificationChannel(const AndroidNotificationChannel(
-      'wasl_alerts',
-      'Wasl Sound Alerts',
+      'wasl_heads_up_v2',
+      'Wasl Live Sound Alerts',
       importance: Importance.max,
+      playSound: true,
+      enableVibration: true,
+      showBadge: true,
     ));
 
     final service = FlutterBackgroundService();
     await service.configure(
       androidConfiguration: AndroidConfiguration(
         onStart: onStart,
-        autoStart: false,
+        autoStart: true,
+        autoStartOnBoot: true,
         isForegroundMode: true,
         notificationChannelId: 'wasl_guard_channel',
-        initialNotificationTitle: 'Wasl Smart Guard Active',
+        initialNotificationTitle: 'Wasl • وصل',
         initialNotificationContent: '24/7 Acoustic & BLE Protection Running',
       ),
       iosConfiguration: IosConfiguration(autoStart: false),
     );
+    await service.startService();
   }
 
   static Future<void> triggerMultiSensoryAlert(
@@ -67,27 +72,32 @@ class BackgroundGuardService {
     final title = isArabic ? event.labelAr : event.labelEn;
     final conf = '${(event.confidence * 100).round()}%';
 
-    const androidDetails = AndroidNotificationDetails(
-      'wasl_alerts',
-      'Wasl Sound Alerts',
+    final androidDetails = AndroidNotificationDetails(
+      'wasl_heads_up_v2',
+      'Wasl Live Sound Alerts',
       importance: Importance.max,
-      priority: Priority.high,
+      priority: Priority.max,
+      visibility: NotificationVisibility.public,
+      ticker: title,
+      category: AndroidNotificationCategory.message,
+      playSound: true,
+      enableVibration: true,
     );
     await _notifications.show(
       event.tier.index,
       title,
       '${event.source} • $conf',
-      const NotificationDetails(android: androidDetails),
+      NotificationDetails(android: androidDetails),
     );
 
     try {
       final hasVib = await Vibration.hasVibrator() ?? false;
       if (hasVib) {
-        if (event.tier == SoundTier.tier1Danger) {
+        if (event.tier == SoundTier.tier3Danger) {
           Vibration.vibrate(pattern: [0, 400, 100, 400, 100, 500]);
         } else if (event.tier == SoundTier.tier2Attention) {
           Vibration.vibrate(pattern: [0, 250, 150, 250]);
-        } else if (event.tier == SoundTier.tier3Normal) {
+        } else if (event.tier == SoundTier.tier1Normal) {
           Vibration.vibrate(duration: 120);
         }
       }
@@ -96,7 +106,7 @@ class BackgroundGuardService {
     }
 
     if (strobeTorch &&
-        (event.tier == SoundTier.tier1Danger || event.tier == SoundTier.tier2Attention)) {
+        (event.tier == SoundTier.tier3Danger || event.tier == SoundTier.tier2Attention)) {
       try {
         for (int i = 0; i < 3; i++) {
           await TorchLight.enableTorch();

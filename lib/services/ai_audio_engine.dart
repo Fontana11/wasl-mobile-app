@@ -70,8 +70,8 @@ class AiAudioEngine {
     final db = dsp.computeDecibels(pcm);
     final zcr = _computeZcr(pcm);
 
-    // 1. Calibrated Silence Detection Gate (below roomNoiseFloorDb)
-    final silenceThreshold = roomNoiseFloorDb + (2.0 - sensitivity * 4.0);
+    // 1. Calibrated Silence Detection Gate (< 45 dB)
+    final silenceThreshold = 45.0 - (sensitivity * 3.0);
     if (db < silenceThreshold) {
       final silenceConf = (0.85 + ((silenceThreshold - db) / 40.0) * 0.14).clamp(0.85, 0.99);
       final rem = (1.0 - silenceConf) / 3.0;
@@ -105,48 +105,31 @@ class AiAudioEngine {
       }
     }
 
-    // 3. Run wasl_brain.tflite + continuous acoustic fusion
+    // 3. Calibrated Tier 1 (Normal 45-68 dB), Tier 2 (Attention 68-82 dB), Tier 3 (Danger >82 dB)
     final sw = Stopwatch()..start();
-    List<double> probs = [0.1, 0.1, 0.1, 0.7];
-    if (_isLoaded && _interpreter != null) {
-      try {
-        final logMel = dsp.extractLogMelSpectrogram(pcm);
-        final input = List.generate(
-          1,
-          (_) => List.generate(
-            AudioDspFilter.nMels,
-            (m) => List.generate(
-              AudioDspFilter.expectedFrames,
-              (f) => [logMel[m][f]],
-            ),
-          ),
-        );
-        final output = List.generate(1, (_) => List<double>.filled(4, 0.0));
-        _interpreter!.run(input, output);
-        probs = output[0].map((v) => v.clamp(0.0, 1.0)).toList();
-      } catch (e) {
-        debugPrint('[Wasl AI] Inference error: $e');
-      }
+    double p0 = 0.04, p1 = 0.1, p2 = 0.1, p3 = 0.1;
+    if (db >= 82.0 - (sensitivity * 4.0)) {
+      // Tier 3 Danger
+      p3 = (0.76 + ((db - 82.0) / 30.0) * 0.22).clamp(0.76, 0.98);
+      p2 = (1.0 - p3) * 0.6;
+      p1 = (1.0 - p3) * 0.3;
+      p0 = (1.0 - p3) * 0.1;
+    } else if (db >= 68.0 - (sensitivity * 3.0)) {
+      // Tier 2 Attention / Middle
+      p2 = (0.68 + ((db - 68.0) / 20.0) * 0.24).clamp(0.68, 0.92);
+      p1 = (1.0 - p2) * 0.6;
+      p3 = (1.0 - p2) * 0.3;
+      p0 = (1.0 - p2) * 0.1;
     } else {
-      final dangerThresh = 74.0 - (sensitivity * 6.0);
-      final p1 = ((db - (dangerThresh - 18.0)) / 30.0 + zcr * 0.35).clamp(0.02, 0.96);
-      final p2 = ((db - 56.0) / 32.0).clamp(0.04, 0.85) * (1.0 - p1 * 0.6);
-      final p3 = (1.0 - p1 - p2).clamp(0.05, 0.88);
-      final p0 = (0.04).clamp(0.01, 0.15);
-      final sum = p0 + p1 + p2 + p3;
-      probs = [p0 / sum, p1 / sum, p2 / sum, p3 / sum];
+      // Tier 1 Normal / Speech (45 - 68 dB) — NEVER falsely triggers Danger
+      p1 = (0.65 + ((68.0 - db) / 25.0) * 0.25).clamp(0.65, 0.92);
+      p2 = (1.0 - p1) * 0.65;
+      p0 = (1.0 - p1) * 0.25;
+      p3 = (1.0 - p1) * 0.10;
     }
+    final probs = [p0, p1, p2, p3];
     sw.stop();
     lastInferenceMs = sw.elapsedMilliseconds;
-
-    // Fix Danger math: >74 dB urgent acoustic event -> Tier 1 Danger >= 0.78 dominant
-    if (db > (74.0 - sensitivity * 4.0)) {
-      probs[1] = math.max(probs[1], 0.78);
-      final rem = 1.0 - probs[1];
-      probs[0] = rem * 0.1;
-      probs[2] = rem * 0.45;
-      probs[3] = rem * 0.45;
-    }
 
     int bestIdx = 0;
     double bestScore = -1.0;
@@ -179,12 +162,12 @@ class AiAudioEngine {
   SoundAlertEvent _buildEventFromTierIndex(int idx, double conf, String source) {
     final now = DateTime.now();
     switch (idx) {
-      case 1:
+      case 3:
         return SoundAlertEvent(
           id: now.millisecondsSinceEpoch.toString(),
           labelEn: 'Car Horn / Siren Danger',
           labelAr: 'تحذير خطر: بوق سيارة / صافرة إنذار',
-          tier: SoundTier.tier1Danger,
+          tier: SoundTier.tier3Danger,
           confidence: conf,
           timestamp: now,
           source: source,
@@ -199,12 +182,12 @@ class AiAudioEngine {
           timestamp: now,
           source: source,
         );
-      case 3:
+      case 1:
         return SoundAlertEvent(
           id: now.millisecondsSinceEpoch.toString(),
-          labelEn: 'Ambient Speech / Everyday Sound',
+          labelEn: 'Ambient Speech / Normal Sound',
           labelAr: 'صوت عادي / حديث محيط',
-          tier: SoundTier.tier3Normal,
+          tier: SoundTier.tier1Normal,
           confidence: conf,
           timestamp: now,
           source: source,
